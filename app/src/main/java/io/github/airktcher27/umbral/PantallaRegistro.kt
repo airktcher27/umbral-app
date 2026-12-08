@@ -241,6 +241,7 @@ private fun TarjetaDiagnostico(e: Estado) {
         Spacer(Modifier.height(8.dp))
         val lineas = listOf(
             "Servicio" to (if (d.conectado == 0L) "no conectado" else "conectado ${hace(d.conectado)}"),
+            "Primer plano" to d.primerPlano,
             "Revisión periódica" to hace(d.tic),
             "Eventos recibidos" to d.eventos.toString(),
             "Último evento" to "${d.ultimoEvento} (${hace(d.ultimoEventoT)})",
@@ -252,6 +253,7 @@ private fun TarjetaDiagnostico(e: Estado) {
             "Bloqueo calculado" to d.bloqueo,
             "Última capa" to d.ultimaCapa,
             "Error" to d.error.ifEmpty { "ninguno" },
+            "Cambios de app" to d.cambios.joinToString("\n").ifEmpty { "—" },
         )
         lineas.forEach { (k, v) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

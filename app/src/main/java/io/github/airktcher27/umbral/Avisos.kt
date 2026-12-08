@@ -32,34 +32,44 @@ object Avisos {
         )
     }
 
+    /** El aviso del servicio: muestra el modo activo o «Listo». También es el aviso de primer plano. */
+    fun construir(ctx: Context, a: Activo?): Notification {
+        val bandera = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val abrir = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), bandera)
+        val b = Notification.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_umbral)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setContentIntent(abrir)
+        if (a == null) {
+            b.setContentTitle("Umbral").setContentText("Listo · ningún modo activo")
+        } else {
+            val hasta = when {
+                a.hasta == null -> "Sin límite"
+                a.manual -> "Hasta las ${Tiempo.hora(ctx, a.hasta)}"
+                else -> "Por horario, hasta las ${Tiempo.hora(ctx, a.hasta)}"
+            }
+            val salir = PendingIntent.getActivity(ctx, 1, AccionActivity.salir(ctx), bandera)
+            b.setContentTitle(a.modo.nombre)
+                .setContentText(if (a.modo.bloquea) "$hasta · bloqueo activo" else hasta)
+                .addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_umbral), "Salir", salir).build())
+        }
+        return b.build()
+    }
+
     fun actualizar(ctx: Context, a: Activo?) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (a == null) {
+        val servicio = ServicioBloqueo.enPrimerPlano
+        if (a == null && !servicio) {
             nm.cancel(ID)
             return
         }
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-
-        val bandera = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val abrir = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), bandera)
-        val salir = PendingIntent.getActivity(ctx, 1, AccionActivity.salir(ctx), bandera)
-        val hasta = when {
-            a.hasta == null -> "Sin límite"
-            a.manual -> "Hasta las ${Tiempo.hora(ctx, a.hasta)}"
-            else -> "Por horario, hasta las ${Tiempo.hora(ctx, a.hasta)}"
-        }
-        val n = Notification.Builder(ctx, CANAL)
-            .setSmallIcon(R.drawable.ic_umbral)
-            .setContentTitle(a.modo.nombre)
-            .setContentText(if (a.modo.bloquea) "$hasta · bloqueo activo" else hasta)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setContentIntent(abrir)
-            .addAction(Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_umbral), "Salir", salir).build())
-            .build()
-        nm.notify(ID, n)
+        nm.notify(ID, construir(ctx, a))
     }
+
+    const val ID_AVISO = ID
 }

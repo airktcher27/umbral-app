@@ -3,6 +3,8 @@ package io.github.airktcher27.umbral
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -31,6 +33,9 @@ class ServicioBloqueo : AccessibilityService() {
             "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput"),
             "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url"),
         )
+
+        /** true mientras el servicio corre en primer plano (Xiaomi y otras marcas no lo congelan así). */
+        @Volatile var enPrimerPlano = false
 
         fun habilitado(ctx: Context): Boolean {
             val lista = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
@@ -63,17 +68,41 @@ class ServicioBloqueo : AccessibilityService() {
         Avisos.canal(this)
         capa = Capa(this)
         Diagnostico.conectado = System.currentTimeMillis()
+        primerPlano()
         handler.post(tic)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tic)
         Diagnostico.conectado = 0L
+        enPrimerPlano = false
+        Diagnostico.primerPlano = "no"
         if (::capa.isInitialized) capa.quitar()
         super.onDestroy()
     }
 
     override fun onInterrupt() {}
+
+    /**
+     * Sin esto, algunas marcas (Xiaomi/HyperOS) congelan el proceso mientras otra app está al frente
+     * y los avisos de accesibilidad llegan todos juntos cuando vuelves a Umbral: demasiado tarde.
+     */
+    private fun primerPlano() {
+        try {
+            val n = Avisos.construir(this, Motor.activo(Almacen.actual))
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(Avisos.ID_AVISO, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(Avisos.ID_AVISO, n)
+            }
+            enPrimerPlano = true
+            Diagnostico.primerPlano = "sí"
+        } catch (e: Throwable) {
+            enPrimerPlano = false
+            Diagnostico.primerPlano = "no (${e.javaClass.simpleName})"
+            Diagnostico.error = "Primer plano: ${e.message}"
+        }
+    }
 
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {
         ev ?: return
@@ -118,6 +147,7 @@ class ServicioBloqueo : AccessibilityService() {
         if (delante != null && delante != paquete) {
             paquete = delante
             dominio = ""
+            Diagnostico.anotarCambio(delante, nombreTipo(tipo))
             evaluar()
         } else if (tipo == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || tipo == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             evaluar()
@@ -256,4 +286,11 @@ object Diagnostico {
     @Volatile var ultimaCapa = "—"
     @Volatile var tic = 0L
     @Volatile var error = ""
+    @Volatile var primerPlano = "—"
+    @Volatile var cambios: List<String> = emptyList()
+
+    fun anotarCambio(paquete: String, por: String) {
+        val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        cambios = (listOf("$hora ${paquete.substringAfterLast('.')} ($por)") + cambios).take(6)
+    }
 }
