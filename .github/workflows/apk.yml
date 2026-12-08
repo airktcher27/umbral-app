@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar la versión (crea la etiqueta vX.Y.Z)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,8 +52,11 @@ jobs:
           path: Umbral-*.apk
 
       - name: Publicar versión
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publicar
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Umbral ${{ env.VERSION }}
           files: Umbral-*.apk
           generate_release_notes: true
