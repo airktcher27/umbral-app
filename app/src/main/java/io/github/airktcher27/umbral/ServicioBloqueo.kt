@@ -11,7 +11,7 @@ import android.view.accessibility.AccessibilityEvent
 
 /**
  * El portero. Mira qué app queda delante (y, en los navegadores, qué dominio muestra la barra de direcciones)
- * y, si el modo activo lo bloquea y no hay pase, manda al inicio y abre la pantalla de bloqueo.
+ * y, si el modo activo lo bloquea y no hay pase, la tapa con la capa de bloqueo.
  */
 class ServicioBloqueo : AccessibilityService() {
 
@@ -28,6 +28,7 @@ class ServicioBloqueo : AccessibilityService() {
             "com.sec.android.app.sbrowser" to listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text"),
             "com.opera.browser" to listOf("com.opera.browser:id/url_field"),
             "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput"),
+            "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url"),
         )
 
         fun habilitado(ctx: Context): Boolean {
@@ -38,27 +39,28 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var capa: Capa
     private var paquete = ""
     private var dominio = ""
-    private var ultimaClave = ""
-    private var ultimoBloqueo = 0L
     private var ultimaLecturaWeb = 0L
 
     private val tic = object : Runnable {
         override fun run() {
             revisarTiempo()
-            handler.postDelayed(this, if (Almacen.actual.pases.isEmpty()) 15_000L else 5_000L)
+            handler.postDelayed(this, if (Almacen.actual.pases.isEmpty()) 10_000L else 4_000L)
         }
     }
 
     override fun onServiceConnected() {
         Almacen.iniciar(this)
         Avisos.canal(this)
+        capa = Capa(this)
         handler.post(tic)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tic)
+        if (::capa.isInitialized) capa.quitar()
         super.onDestroy()
     }
 
@@ -66,8 +68,19 @@ class ServicioBloqueo : AccessibilityService() {
 
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {
         ev ?: return
+        if (!::capa.isInitialized) return
         val pkg = ev.packageName?.toString() ?: return
-        if (pkg == packageName) return
+
+        if (pkg == packageName) {
+            // La capa también es de Umbral: solo cuentan las pantallas de la app (MainActivity, AccionActivity).
+            val clase = ev.className?.toString().orEmpty()
+            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clase.endsWith("Activity")) {
+                paquete = pkg
+                dominio = ""
+                evaluar()
+            }
+            return
+        }
 
         if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (ignorable(pkg)) return
@@ -109,49 +122,65 @@ class ServicioBloqueo : AccessibilityService() {
         return null
     }
 
-    private fun claveActual(): String? = when {
-        paquete.isEmpty() -> null
-        dominio.isNotEmpty() -> "web:$dominio"
-        else -> "app:$paquete"
+    /** Qué hay que tapar ahora mismo, o null si nada. */
+    private fun bloqueoActual(): Triple<String, String, Activo>? {
+        val e = Almacen.actual
+        val t = Motor.ahora()
+        val a = Motor.activo(e, t) ?: return null
+        if (!a.modo.bloquea || paquete.isEmpty() || paquete == packageName) return null
+        if (paquete in a.modo.apps) {
+            val clave = "app:$paquete"
+            return if (Motor.tienePase(e, clave, t)) null else Triple(clave, Apps.etiqueta(this, paquete), a)
+        }
+        if (dominio.isNotEmpty()) {
+            val sitio = a.modo.sitios.firstOrNull { Web.coincide(dominio, it) } ?: return null
+            val clave = "web:$sitio"
+            return if (Motor.tienePase(e, clave, t)) null else Triple(clave, sitio, a)
+        }
+        return null
     }
 
     private fun evaluar() {
-        val e = Almacen.actual
-        val t = Motor.ahora()
-        val a = Motor.activo(e, t) ?: return
-        if (!a.modo.bloquea) return
-
-        if (paquete in a.modo.apps) {
-            val clave = "app:$paquete"
-            if (!Motor.tienePase(e, clave, t)) bloquear(clave, Apps.etiqueta(this, paquete), a)
+        val b = bloqueoActual()
+        if (b == null) {
+            if (capa.visible) capa.quitar()
             return
         }
-        if (dominio.isNotEmpty()) {
-            val sitio = a.modo.sitios.firstOrNull { Web.coincide(dominio, it) } ?: return
-            val clave = "web:$sitio"
-            if (!Motor.tienePase(e, clave, t)) bloquear(clave, sitio, a)
-        }
-    }
-
-    private fun bloquear(clave: String, etiqueta: String, a: Activo) {
-        val t = SystemClock.uptimeMillis()
-        if (clave == ultimaClave && t - ultimoBloqueo < 2_500) return
-        ultimaClave = clave
-        ultimoBloqueo = t
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        val (clave, etiqueta, a) = b
+        if (capa.clave == clave) return
         Motor.registrarBloqueo(a.modo.id, etiqueta)
-        startActivity(BloqueoActivity.intent(this, clave, etiqueta, paquete))
+        capa.mostrar(
+            clave, etiqueta,
+            onVolver = {
+                capa.quitar()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            },
+            onPase = {
+                Motor.darPase(this, clave, etiqueta)
+                capa.quitar()
+            },
+            onSalir = {
+                Motor.salir(this)
+                capa.quitar()
+            },
+        )
     }
 
+    /** Cada pocos segundos: confirma qué app está delante de verdad, cierra pases vencidos y revisa horarios. */
     private fun revisarTiempo() {
         Motor.revisar(this)
+        rootInActiveWindow?.packageName?.toString()?.let { delante ->
+            if (delante != packageName && !ignorable(delante) && delante != paquete) {
+                paquete = delante
+                dominio = ""
+            }
+        }
         val t = Motor.ahora()
-        val actual = claveActual()
         val vencidos = Almacen.actual.pases.filter { it.hasta <= t }
         for (p in vencidos) {
             val enUso = when {
                 p.clave.startsWith("web:") -> dominio.isNotEmpty() && Web.coincide(dominio, p.clave.removePrefix("web:"))
-                else -> p.clave == actual
+                else -> p.clave == "app:$paquete"
             }
             Motor.cerrarPase(p, if (enUso) "tarde" else "a tiempo")
         }

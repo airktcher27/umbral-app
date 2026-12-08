@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -120,109 +119,59 @@ fun Freno(pedido: PedidoFreno, espera: Int, onCancelar: () -> Unit) {
     }
 }
 
-/** La pantalla que tapa una app o un sitio bloqueado. */
-class BloqueoActivity : ComponentActivity() {
-    companion object {
-        fun intent(ctx: Context, clave: String, etiqueta: String, paquete: String): Intent =
-            Intent(ctx, BloqueoActivity::class.java)
-                .putExtra("clave", clave).putExtra("etiqueta", etiqueta).putExtra("paquete", paquete)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    }
+/** La pantalla que tapa una app o un sitio bloqueado (se muestra en la capa del servicio). */
+@Composable
+fun PantallaBloqueo(e: Estado, etiqueta: String, onVolver: () -> Unit, onPase: () -> Unit, onSalir: () -> Unit) {
+    val l = look()
+    val ctx = LocalContext.current
+    val a = Motor.activo(e)
+    var pedido by remember { mutableStateOf<PedidoFreno?>(null) }
 
-    private var clave by mutableStateOf("")
-    private var etiqueta by mutableStateOf("")
-    private var paquete = ""
+    pedido?.let { Freno(it, e.ajustes.espera) { pedido = null }; return }
 
-    private fun leer(i: Intent) {
-        clave = i.getStringExtra("clave") ?: ""
-        etiqueta = i.getStringExtra("etiqueta") ?: ""
-        paquete = i.getStringExtra("paquete") ?: ""
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        Almacen.iniciar(this)
-        leer(intent)
-        onBackPressedDispatcher.addCallback(this) { alInicio() }
-        setContent {
-            val e by Almacen.estado.collectAsState()
-            UmbralTema(e.ajustes) { PantallaBloqueo(e) }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        leer(intent)
-    }
-
-    private fun alInicio() {
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
-    }
-
-    private fun volverALaApp() {
-        if (paquete.isNotEmpty()) Apps.abrir(this, paquete)
-        finish()
-    }
-
-    @Composable
-    private fun PantallaBloqueo(e: Estado) {
-        val l = look()
-        val ctx = LocalContext.current
-        val a = Motor.activo(e)
-        var pedido by remember { mutableStateOf<PedidoFreno?>(null) }
-
-        pedido?.let { Freno(it, e.ajustes.espera) { pedido = null }; return }
-
-        Box(Modifier.fillMaxSize().background(l.p.bg).statusBarsPadding().navigationBarsPadding()) {
-            Column(
-                Modifier.fillMaxSize().padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (l.f.tinta) {
-                    Image(painterResource(R.drawable.gato), contentDescription = null, modifier = Modifier.size(150.dp))
-                    Spacer(Modifier.height(16.dp))
-                }
-                Etiqueta(a?.modo?.nombre?.let { "Modo $it" } ?: "Umbral")
-                Spacer(Modifier.height(8.dp))
-                Text(etiqueta, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    when {
-                        a == null -> "Ya no hay un modo activo."
-                        a.hasta == null -> "Está bloqueado mientras sigas en ${a.modo.nombre}."
-                        else -> "Está bloqueado hasta las ${Tiempo.hora(ctx, a.hasta)}."
-                    },
-                    style = MaterialTheme.typography.bodyLarge, color = l.p.muted, textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(36.dp))
-                Boton("Volver a lo mío", { alInicio() }, Modifier.fillMaxWidth())
-                if (a != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Boton("Solo ${e.ajustes.minutosPase} minutos", {
-                        pedido = PedidoFreno(
-                            titulo = "¿${e.ajustes.minutosPase} minutos en $etiqueta?",
-                            texto = "Espera un momento. Al terminar el pase, Umbral lo vuelve a cerrar y anota si volviste a tiempo.",
-                            confirmar = "Abrir",
-                        ) {
-                            Motor.darPase(ctx, clave, etiqueta)
-                            volverALaApp()
-                        }
-                    }, Modifier.fillMaxWidth(), secundario = true)
-                    Spacer(Modifier.height(12.dp))
-                    Boton("Salir de ${a.modo.nombre}", {
-                        pedido = PedidoFreno(
-                            titulo = "¿Salir de ${a.modo.nombre}?",
-                            texto = "Espera un momento. Si cuando termine todavía quieres salir, puedes hacerlo.",
-                            confirmar = "Salir",
-                        ) {
-                            Motor.salir(ctx)
-                            volverALaApp()
-                        }
-                    }, Modifier.fillMaxWidth(), secundario = true, letra = l.p.alert)
-                }
+    Box(Modifier.fillMaxSize().background(l.p.bg).statusBarsPadding().navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (l.f.tinta) {
+                Image(painterResource(R.drawable.gato), contentDescription = null, modifier = Modifier.size(150.dp))
+                Spacer(Modifier.height(16.dp))
+            }
+            Etiqueta(a?.modo?.nombre?.let { "Modo $it" } ?: "Umbral")
+            Spacer(Modifier.height(8.dp))
+            Text(etiqueta, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    a == null -> "Ya no hay un modo activo."
+                    a.hasta == null -> "Está bloqueado mientras sigas en ${a.modo.nombre}."
+                    else -> "Está bloqueado hasta las ${Tiempo.hora(ctx, a.hasta)}."
+                },
+                style = MaterialTheme.typography.bodyLarge, color = l.p.muted, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(36.dp))
+            Boton("Volver a lo mío", onVolver, Modifier.fillMaxWidth())
+            if (a != null) {
+                Spacer(Modifier.height(12.dp))
+                Boton("Solo ${e.ajustes.minutosPase} minutos", {
+                    pedido = PedidoFreno(
+                        titulo = "¿${e.ajustes.minutosPase} minutos en $etiqueta?",
+                        texto = "Espera un momento. Al terminar el pase, Umbral lo vuelve a tapar y anota si volviste a tiempo.",
+                        confirmar = "Abrir",
+                        accion = onPase,
+                    )
+                }, Modifier.fillMaxWidth(), secundario = true)
+                Spacer(Modifier.height(12.dp))
+                Boton("Salir de ${a.modo.nombre}", {
+                    pedido = PedidoFreno(
+                        titulo = "¿Salir de ${a.modo.nombre}?",
+                        texto = "Espera un momento. Si cuando termine todavía quieres salir, puedes hacerlo.",
+                        confirmar = "Salir",
+                        accion = onSalir,
+                    )
+                }, Modifier.fillMaxWidth(), secundario = true, letra = l.p.alert)
             }
         }
     }
