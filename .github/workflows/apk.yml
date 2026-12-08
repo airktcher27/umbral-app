@@ -61,5 +61,7 @@ jobs:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
           name: Umbral ${{ env.VERSION }}
-          files: Umbral-*.apk
+          files: |
+            Umbral-*.apk
+            Umbral-Windows-*.zip
           generate_release_notes: true
