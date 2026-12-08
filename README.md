@@ -15,7 +15,8 @@ Modos que vienen de fábrica, con los mismos ids en los dos equipos:
 ## Qué hace (Android)
 
 - **Modos** (Estudio, Juego y los que crees): cada uno con sus apps y sitios bloqueados y sus horarios.
-- **Bloqueo** con el servicio de accesibilidad: si abres algo bloqueado, Umbral te manda al inicio y muestra la pantalla de bloqueo. Los sitios se reconocen leyendo la barra de direcciones de Chrome, Brave, Edge, Firefox, Samsung Internet, Opera, Vivaldi, Kiwi y DuckDuckGo.
+- **Bloqueo de apps sin accesibilidad** (desde la 0.4.0): «Acceso a datos de uso» para saber qué app está al frente y «Mostrar sobre otras apps» para tapar lo bloqueado. Así las apps de bancos (Nu y otras) no se niegan a abrir.
+- **Sitios, opcional**: si activas el servicio de accesibilidad «Umbral · sitios», lee la barra de direcciones de Chrome, Brave, Edge, Firefox, Samsung Internet, Opera, Vivaldi, Kiwi y DuckDuckGo. Mientras esté activo, algunos bancos se niegan a abrir.
 - **Freno**: salir de un modo, cambiarlo, editarlo mientras está activo o abrir algo bloqueado exige esperar (1 minuto por defecto). Si sales de la pantalla, la cuenta vuelve a empezar.
 - **«Solo 5 minutos»**: un pase con freno que queda en el registro, con si volviste a tiempo o Umbral tuvo que cerrarlo.
 - **Registro** de los últimos 7 días: tiempo en cada modo, intentos bloqueados, pases y salidas antes de tiempo.

@@ -166,7 +166,7 @@ fun EditarModo(e: Estado, id: String, onCerrar: () -> Unit) {
                     Etiqueta("Sitios bloqueados")
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "En Chrome, Brave, Edge, Firefox, Samsung Internet, Opera, Vivaldi, Kiwi y DuckDuckGo. Un dominio incluye sus subdominios.",
+                        "Solo con el bloqueo de sitios (opcional, en Ajustes). En Chrome, Brave, Edge, Firefox, Samsung Internet, Opera, Vivaldi, Kiwi y DuckDuckGo. Un dominio incluye sus subdominios.",
                         style = MaterialTheme.typography.bodySmall, color = l.p.muted,
                     )
                     Spacer(Modifier.height(6.dp))

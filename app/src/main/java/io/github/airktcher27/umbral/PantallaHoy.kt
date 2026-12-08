@@ -149,30 +149,34 @@ private fun TarjetaModo(e: Estado, a: Activo?, ahora: Long, pedirFreno: (PedidoF
 private fun TarjetaPermiso() {
     val l = look()
     val ctx = LocalContext.current
+    val uso = Permisos.uso(ctx)
+    val encima = Permisos.superponer(ctx)
     Tarjeta(color = l.p.accentSoft) {
         Etiqueta("Falta un paso")
         Text("Activa el bloqueo", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Umbral usa el servicio de accesibilidad de Android para saber qué app tienes abierta y leer la barra de direcciones de los navegadores. No lee lo que escribes ni envía nada a internet.",
+            "Umbral necesita dos permisos de Android: saber qué app tienes abierta y poder mostrar su pantalla encima. No lee lo que escribes ni lo que hay en la pantalla, y no molesta a las apps de bancos.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            "1. Como Umbral no viene de Play Store, Android esconde el permiso. Abre la info de la app, toca ⋮ (arriba a la derecha) y luego «Permitir configuración restringida». Si no aparece, sigue al paso 2.",
+            (if (uso) "✓ " else "1. ") + "Acceso a datos de uso: busca Umbral en la lista y actívalo.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.height(8.dp))
-        Boton("Abrir info de la app", {
-            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-        }, Modifier.fillMaxWidth(), secundario = true)
+        if (!uso) {
+            Spacer(Modifier.height(8.dp))
+            Boton("Dar acceso a datos de uso", { Permisos.abrirUso(ctx) }, Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(14.dp))
         Text(
-            "2. En Accesibilidad → Apps instaladas (o Servicios descargados) → Umbral · bloqueo, actívalo.",
+            (if (encima) "✓ " else "2. ") + "Mostrar sobre otras apps: actívalo para Umbral.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.height(8.dp))
-        Boton("Abrir Accesibilidad", { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, Modifier.fillMaxWidth())
+        if (!encima) {
+            Spacer(Modifier.height(8.dp))
+            Boton("Permitir mostrar encima", { Permisos.abrirSuperponer(ctx) }, Modifier.fillMaxWidth(), secundario = uso.not())
+        }
     }
 }
 

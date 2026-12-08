@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        servicioOk = ServicioBloqueo.habilitado(this)
+        servicioOk = Permisos.listo(this)
+        ServicioUmbral.iniciar(this)
         Motor.revisar(this, forzar = true)
     }
 }

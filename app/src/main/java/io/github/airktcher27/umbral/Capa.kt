@@ -1,6 +1,6 @@
 package io.github.airktcher27.umbral
 
-import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.WindowManager
@@ -17,11 +17,12 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
- * La pantalla de bloqueo como capa de accesibilidad encima de la app bloqueada.
+ * La pantalla de bloqueo como capa encima de la app bloqueada: con el permiso «Mostrar sobre otras apps»
+ * (TYPE_APPLICATION_OVERLAY) o, si solo está el servicio de accesibilidad, como capa de accesibilidad.
  * No es una actividad: así no depende de los permisos de «abrir ventanas en segundo plano»
  * (que Xiaomi y otras marcas restringen) y aparece al instante.
  */
-class Capa(private val servicio: AccessibilityService) {
+class Capa(private val servicio: Context, private val tipo: Int) {
     private val wm = servicio.getSystemService(WindowManager::class.java)
     private var vista: ComposeView? = null
     private var dueno: Dueno? = null
@@ -47,7 +48,7 @@ class Capa(private val servicio: AccessibilityService) {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            tipo,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,

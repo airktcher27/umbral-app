@@ -60,7 +60,7 @@ object Avisos {
 
     fun actualizar(ctx: Context, a: Activo?) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        val servicio = ServicioBloqueo.enPrimerPlano
+        val servicio = ServicioUmbral.activo
         if (a == null && !servicio) {
             nm.cancel(ID)
             return

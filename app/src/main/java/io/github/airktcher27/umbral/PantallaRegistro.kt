@@ -184,11 +184,10 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
             Tarjeta {
                 Etiqueta("Permisos")
                 Spacer(Modifier.height(6.dp))
-                Fila("Servicio de bloqueo", if (servicioOk) "Activo" else "Apagado")
-                Boton(
-                    "Abrir Accesibilidad", { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true,
-                )
+                Fila("Acceso a datos de uso", if (Permisos.uso(ctx)) "Sí" else "No")
+                Fila("Mostrar sobre otras apps", if (Permisos.superponer(ctx)) "Sí" else "No")
+                Boton("Datos de uso", { Permisos.abrirUso(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true)
+                Boton("Mostrar encima", { Permisos.abrirSuperponer(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true)
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = l.p.line)
                 Fila("Batería", if (Bateria.sinRestricciones(ctx)) "Sin restricciones" else "Con restricciones")
                 Boton("Quitar restricciones de batería", { Bateria.pedir(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true)
@@ -202,8 +201,22 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Apagar el servicio de bloqueo en Accesibilidad desactiva Umbral. La app no lo impide: es un acuerdo contigo mismo.",
+                    "En Xiaomi, para que «Volver a lo mío» te lleve al inicio: Info de la app → Otros permisos → «Mostrar ventanas emergentes mientras se ejecuta en segundo plano». Quitar estos permisos desactiva Umbral; la app no lo impide: es un acuerdo contigo mismo.",
                     style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                )
+            }
+
+            Tarjeta {
+                Etiqueta("Opcional · sitios en el navegador")
+                Spacer(Modifier.height(6.dp))
+                Fila("Servicio de accesibilidad", if (Permisos.accesibilidad(ctx)) "Activo" else "Apagado")
+                Text(
+                    "Solo hace falta para bloquear sitios (YouTube, Instagram…) abiertos en el navegador del celular: lee la barra de direcciones. Mientras esté activo, apps de bancos como Nu se niegan a abrir. Las apps se bloquean igual sin él.",
+                    style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                )
+                Boton(
+                    "Abrir Accesibilidad", { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true,
                 )
             }
 
@@ -243,10 +256,12 @@ private fun TarjetaDiagnostico(e: Estado) {
     Tarjeta {
         Etiqueta("Diagnóstico")
         Spacer(Modifier.height(6.dp))
-        Text("Lo que ve el servicio de bloqueo, en vivo. Sirve para encontrar fallos.", style = MaterialTheme.typography.bodySmall, color = l.p.muted)
+        Text("Lo que ve Umbral, en vivo. Sirve para encontrar fallos.", style = MaterialTheme.typography.bodySmall, color = l.p.muted)
         Spacer(Modifier.height(8.dp))
         val lineas = listOf(
             "Servicio" to (if (d.conectado == 0L) "no conectado" else "conectado ${hace(d.conectado)}"),
+            "Datos de uso / encima" to "${if (Permisos.uso(LocalContext.current)) "sí" else "no"} / ${if (Permisos.superponer(LocalContext.current)) "sí" else "no"}",
+            "Accesibilidad (sitios)" to (if (Permisos.accesibilidad(LocalContext.current)) "activa" else "apagada"),
             "Primer plano" to d.primerPlano,
             "Batería" to (if (Bateria.sinRestricciones(LocalContext.current)) "sin restricciones" else "con restricciones"),
             "Mayor pausa entre revisiones" to (if (d.mayorPausa == 0L) "—" else "${d.mayorPausa} s (a las ${d.mayorPausaA})"),
@@ -254,8 +269,6 @@ private fun TarjetaDiagnostico(e: Estado) {
             "Eventos recibidos" to d.eventos.toString(),
             "Último evento" to "${d.ultimoEvento} (${hace(d.ultimoEventoT)})",
             "App al frente (Umbral cree)" to d.paquete,
-            "Ventana activa (sistema)" to d.ventanaActiva,
-            "Ventanas" to d.ventanas,
             "Dominio" to d.dominio.ifEmpty { "—" },
             "Modo" to (a?.let { it.modo.nombre + if (it.modo.bloquea) " (bloquea ${it.modo.apps.size} apps)" else " (sin bloqueo)" } ?: "ninguno"),
             "Bloqueo calculado" to d.bloqueo,
@@ -289,7 +302,7 @@ private fun TarjetaSincro(e: Estado) {
 
     fun guardar(f: (Ajustes) -> Ajustes) {
         Almacen.cambiar { it.copy(ajustes = f(it.ajustes)) }
-        ServicioBloqueo.reiniciarSincro(ctx)
+        ServicioUmbral.reiniciarSincro(ctx)
     }
     fun pegar() {
         val texto = portapapeles?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
