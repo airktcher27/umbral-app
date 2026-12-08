@@ -807,7 +807,8 @@ class PaginaAjustes(Pagina):
             fb.addWidget(bp)
             fb.addStretch()
             v.addLayout(fb)
-        v.addWidget(sub(a.texto_sincro()))
+        self.txt_sincro = sub(a.texto_sincro())
+        v.addWidget(self.txt_sincro)
         self.contenido.addWidget(f)
 
         f, v = tarjeta()
@@ -833,6 +834,11 @@ class PaginaAjustes(Pagina):
 
     def pintar_diag(self):
         a = self.app
+        if getattr(self, "txt_sincro", None) is not None:
+            try:
+                self.txt_sincro.setText(a.texto_sincro())
+            except RuntimeError:
+                self.txt_sincro = None
         hwnd, pid, exe, dom = a.delante
         b = a.bloqueo_actual()
         self.diag.setText(
@@ -1190,8 +1196,12 @@ class Umbral(QObject):
                 en_uso = p["clave"] == f"app:{base}"
             self.motor.cerrar_pase(p, "tarde" if en_uso else "a tiempo")
         self.evaluar()
-        if isinstance(self.pila.currentWidget(), PaginaAjustes) and self.win.isVisible():
-            self.pila.currentWidget().pintar_diag()
+        if self.win.isVisible():
+            p = self.pila.currentWidget()
+            if isinstance(p, PaginaAjustes):
+                p.pintar_diag()
+            elif isinstance(p, PaginaHoy):
+                p.refrescar()
 
     # ---------- sincronización ----------
     def texto_sincro(self) -> str:

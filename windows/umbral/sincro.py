@@ -85,6 +85,7 @@ class Sincro:
             self.estado = "apagada"
             return
         self._k = llave(self.cfg["clave"])
+        self.estado = "conectando…"
         self._parar = threading.Event()
         self._hilo = threading.Thread(target=self._escuchar, args=(self._parar,), daemon=True)
         self._hilo.start()

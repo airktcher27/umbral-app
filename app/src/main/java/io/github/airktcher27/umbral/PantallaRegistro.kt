@@ -323,9 +323,11 @@ private fun TarjetaSincro(e: Estado) {
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = l.p.accent, checkedThumbColor = l.p.onAccent),
             )
         }
+        // Se lee `ahora` siempre: así la tarjeta se vuelve a pintar cada 2 s con el estado real de la conexión.
+        val tic = ahora
         val estado = when {
             !a.sincro -> "apagada"
-            Sincro.ultimo > 0 -> "${Sincro.estado} · último mensaje hace ${(ahora - Sincro.ultimo) / 60_000} min"
+            Sincro.ultimo > 0 -> "${Sincro.estado} · último mensaje hace ${(tic - Sincro.ultimo) / 60_000} min"
             else -> Sincro.estado
         }
         Fila("Estado", estado)

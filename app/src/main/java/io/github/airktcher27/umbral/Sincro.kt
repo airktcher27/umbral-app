@@ -123,6 +123,7 @@ object Sincro {
             return
         }
         val app = ctx.applicationContext
+        estado = "conectando…"
         hilo = Thread {
             var espera = 2_000L
             while (gen == generacion) {
