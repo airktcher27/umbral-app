@@ -30,6 +30,15 @@ object Apps {
             .sortedBy { it.second.lowercase(ES) }
     }
 
+    /** Apps marcadas como juego por Android (categoría «Juegos»). */
+    fun juegos(ctx: Context): Set<String> = runCatching {
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(i, 0).map { it.activityInfo.applicationInfo }
+            .filter { it.category == android.content.pm.ApplicationInfo.CATEGORY_GAME }
+            .map { it.packageName }.filter { it != ctx.packageName }.toSet()
+    }.getOrDefault(emptySet())
+
     fun instaladasSet(ctx: Context): Set<String> = runCatching { instaladas(ctx).map { it.first }.toSet() }.getOrDefault(emptySet())
 
     fun etiqueta(ctx: Context, paquete: String): String = etiquetas.getOrPut(paquete) {

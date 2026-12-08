@@ -37,6 +37,14 @@ class ServicioBloqueo : AccessibilityService() {
         /** true mientras el servicio corre en primer plano (Xiaomi y otras marcas no lo congelan así). */
         @Volatile var enPrimerPlano = false
 
+        @Volatile var instancia: ServicioBloqueo? = null
+
+        /** Tras cambiar el código o activar la sincronización en Ajustes. */
+        fun reiniciarSincro(ctx: Context) {
+            val s = instancia
+            if (s != null) s.escucharPc() else Sincro.detener()
+        }
+
         fun habilitado(ctx: Context): Boolean {
             val lista = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             val yo = ComponentName(ctx, ServicioBloqueo::class.java)
@@ -76,6 +84,8 @@ class ServicioBloqueo : AccessibilityService() {
         Avisos.canal(this)
         capa = Capa(this)
         Diagnostico.conectado = System.currentTimeMillis()
+        instancia = this
+        escucharPc()
         Diagnostico.mayorPausa = 0L
         Diagnostico.tic = 0L
         primerPlano()
@@ -85,6 +95,8 @@ class ServicioBloqueo : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(tic)
         Diagnostico.conectado = 0L
+        instancia = null
+        Sincro.detener()
         enPrimerPlano = false
         Diagnostico.primerPlano = "no"
         if (::capa.isInitialized) capa.quitar()
@@ -92,6 +104,16 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    fun escucharPc() {
+        Sincro.iniciar(this) { msg ->
+            val texto = Motor.aplicarRemoto(this, msg)
+            if (texto != null) {
+                android.widget.Toast.makeText(this, texto, android.widget.Toast.LENGTH_SHORT).show()
+                evaluar()
+            }
+        }
+    }
 
     /**
      * Sin esto, algunas marcas (Xiaomi/HyperOS) congelan el proceso mientras otra app está al frente

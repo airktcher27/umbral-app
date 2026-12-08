@@ -1,6 +1,7 @@
 package io.github.airktcher27.umbral
 
 import android.content.Context
+import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -80,14 +81,20 @@ object Motor {
         return null
     }
 
-    fun activar(ctx: Context, modoId: String, minutos: Int?) {
+    fun activar(ctx: Context, modoId: String, minutos: Int?, publicar: Boolean = true, desde: Long? = null, hastaFijo: Long? = null) {
         val t = ahora()
-        Almacen.cambiar { it.copy(manual = Manual(modoId, t, minutos?.let { m -> t + m * 60_000L }), saltar = it.saltar - modoId) }
+        val inicio = desde ?: t
+        val hasta = hastaFijo ?: minutos?.let { m -> t + m * 60_000L }
+        Almacen.cambiar { it.copy(manual = Manual(modoId, inicio, hasta), saltar = it.saltar - modoId) }
         revisar(ctx, forzar = true)
+        if (publicar) {
+            Sincro.publicar(ctx, JSONObject().put("tipo", "activar").put("modo", modoId).put("desde", inicio)
+                .put("hasta", hasta ?: JSONObject.NULL))
+        }
     }
 
     /** Salir del modo activo (después del freno si bloquea). */
-    fun salir(ctx: Context) {
+    fun salir(ctx: Context, publicar: Boolean = true) {
         val t = ahora()
         val e = Almacen.actual
         val a = activo(e, t) ?: return
@@ -99,6 +106,32 @@ object Motor {
             s.copy(manual = null, saltar = saltar, eventos = eventos)
         }
         revisar(ctx, forzar = true)
+        if (publicar) Sincro.publicar(ctx, JSONObject().put("tipo", "salir").put("modo", a.modo.id))
+    }
+
+    /** Aplica un mensaje del PC. Devuelve un texto para avisar, o null si no cambió nada. */
+    fun aplicarRemoto(ctx: Context, msg: JSONObject): String? {
+        if (msg.optString("de") == Sincro.dispositivo(ctx)) return null
+        val e = Almacen.actual
+        val modo = e.modos.find { it.id == msg.optString("modo") } ?: return null
+        when (msg.optString("tipo")) {
+            "activar" -> {
+                val hasta = if (msg.isNull("hasta")) null else msg.optLong("hasta")
+                if (hasta != null && hasta <= ahora()) return null
+                val a = activo(e)
+                if (a != null && a.modo.id == modo.id && a.manual && a.hasta == hasta) return null
+                val desde = msg.optLong("desde", ahora()).takeIf { it > 0 }
+                activar(ctx, modo.id, null, publicar = false, desde = desde, hastaFijo = hasta)
+                return "${modo.nombre} activado desde el PC"
+            }
+            "salir" -> {
+                val a = activo(e) ?: return null
+                if (a.modo.id != modo.id) return null
+                salir(ctx, publicar = false)
+                return "Saliste de ${modo.nombre} en el PC"
+            }
+        }
+        return null
     }
 
     fun tienePase(e: Estado, clave: String, t: Long = ahora()) = e.pases.any { it.clave == clave && it.hasta > t }

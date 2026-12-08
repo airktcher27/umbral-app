@@ -206,6 +206,8 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                 )
             }
 
+            TarjetaSincro(e)
+
             TarjetaDiagnostico(e)
 
             Tarjeta {
@@ -216,7 +218,7 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                     Text("Umbral $version", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
-                    "Fase 1: celular. Lo que sigue: el programa para Windows (teclas, ventanas y bloqueo en el PC) sincronizado con el celular, y luego la conexión con Semestre e Inicio.",
+                    "Fase 2: celular y PC sincronizados. Lo que sigue: la conexión con Semestre e Inicio.",
                     style = MaterialTheme.typography.bodySmall, color = l.p.muted,
                 )
             }
@@ -258,6 +260,7 @@ private fun TarjetaDiagnostico(e: Estado) {
             "Bloqueo calculado" to d.bloqueo,
             "Última capa" to d.ultimaCapa,
             "Error" to d.error.ifEmpty { "ninguno" },
+            "Sincronización" to Sincro.estado,
             "Cambios de app" to d.cambios.joinToString("\n").ifEmpty { "—" },
         )
         lineas.forEach { (k, v) ->
@@ -266,5 +269,85 @@ private fun TarjetaDiagnostico(e: Estado) {
                 Text(v, Modifier.weight(0.55f), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+@Composable
+private fun TarjetaSincro(e: Estado) {
+    val l = look()
+    val ctx = LocalContext.current
+    val a = e.ajustes
+    var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            ahora = System.currentTimeMillis()
+        }
+    }
+    val portapapeles = ctx.getSystemService(android.content.ClipboardManager::class.java)
+
+    fun guardar(f: (Ajustes) -> Ajustes) {
+        Almacen.cambiar { it.copy(ajustes = f(it.ajustes)) }
+        ServicioBloqueo.reiniciarSincro(ctx)
+    }
+    fun pegar() {
+        val texto = portapapeles?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+        val r = Sincro.leerCodigo(texto)
+        if (r == null) {
+            Toast.makeText(ctx, "Copia primero el código del PC (empieza con umbral1|)", Toast.LENGTH_LONG).show()
+            return
+        }
+        Sincro.olvidarUltimo(ctx)
+        guardar { it.copy(sincro = true, tema = r.first, clave = r.second) }
+        Toast.makeText(ctx, "Código guardado", Toast.LENGTH_SHORT).show()
+    }
+    fun crear() {
+        val (t, c) = Sincro.nuevoCodigo()
+        Sincro.olvidarUltimo(ctx)
+        guardar { it.copy(sincro = true, tema = t, clave = c) }
+    }
+
+    Tarjeta {
+        Etiqueta("Sincronización con el PC")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Al activar o salir de Estudio, Concentración o Juego en un equipo, el otro hace lo mismo. Va por ntfy, cifrado con tu código.",
+            style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Sincronizar", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.Switch(
+                a.sincro,
+                { v -> if (v && (a.tema.isBlank() || a.clave.isBlank())) crear() else guardar { it.copy(sincro = v) } },
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = l.p.accent, checkedThumbColor = l.p.onAccent),
+            )
+        }
+        val estado = when {
+            !a.sincro -> "apagada"
+            Sincro.ultimo > 0 -> "${Sincro.estado} · último mensaje hace ${(ahora - Sincro.ultimo) / 60_000} min"
+            else -> Sincro.estado
+        }
+        Fila("Estado", estado)
+        if (a.tema.isNotBlank() && a.clave.isNotBlank()) {
+            val cod = Sincro.codigo(a.tema, a.clave)
+            Text(cod, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = l.p.muted)
+            Spacer(Modifier.height(8.dp))
+            Boton("Copiar código", {
+                portapapeles?.setPrimaryClip(android.content.ClipData.newPlainText("Umbral", cod))
+                Toast.makeText(ctx, "Código copiado", Toast.LENGTH_SHORT).show()
+            }, Modifier.fillMaxWidth(), secundario = true)
+            Spacer(Modifier.height(8.dp))
+        }
+        Boton("Pegar código del PC", { pegar() }, Modifier.fillMaxWidth(), secundario = a.tema.isNotBlank())
+        if (a.tema.isBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Boton("Crear código aquí", { crear() }, Modifier.fillMaxWidth(), secundario = true)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "En el PC: Umbral → Ajustes → Celular. Copia el código de allá (o escanea su QR con la cámara) y toca «Pegar código del PC».",
+            style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+        )
     }
 }

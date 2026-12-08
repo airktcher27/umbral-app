@@ -2,9 +2,12 @@
 
 Modos de estudio y juego con bloqueo de distracciones. Parte de las *Apps de Mateo*.
 
-- **Fase 1 · celular (Android)**: esta versión.
-- Fase 2 · programa para Windows (teclas, ventanas, bloqueo de apps y sitios), sincronizado con el celular.
+- **Fase 1 · celular (Android)**: hecha.
+- **Fase 2 · programa para Windows** (carpeta `windows/`), sincronizado con el celular: hecha.
 - Fase 3 · conexiones con Semestre e Inicio.
+
+Modos que vienen de fábrica, con los mismos ids en los dos equipos:
+**Estudio** (redes, YouTube, Steam y juegos), **Concentración** (lo de Estudio más Discord) y **Juego** (sin bloqueos).
 
 ## Qué hace (Android)
 
@@ -16,7 +19,20 @@ Modos de estudio y juego con bloqueo de distracciones. Parte de las *Apps de Mat
 - **Widget**, **mosaico de ajustes rápidos** y aviso fijo con botón Salir.
 - Los cinco estilos del sistema de diseño (Sereno, Daylight, Panel, Gatitos y Tinta) en claro, oscuro y Negro.
 
-Todo se queda en el celular; la app no usa internet.
+Todo se queda en el celular. Solo usa internet si activas la sincronización con el PC.
+
+## Windows (`windows/`)
+
+Programa de bandeja en PySide6, con los mismos cinco estilos.
+
+- **Teclas globales**: Ctrl+Alt+E (Estudio), Ctrl+Alt+C (Concentración), Ctrl+Alt+J (Juego), Ctrl+Alt+S (salir). Se cambian en Modos y Ajustes.
+- **Bloqueo de programas y juegos**: minimiza el programa y lo tapa con la pantalla de bloqueo. «Bloquear juegos» reconoce Steam, Epic, Riot, Battle.net, EA, Ubisoft, GOG y Xbox, y todo lo que esté en sus carpetas de juegos.
+- **Sitios**: lee la barra de direcciones de Chrome, Edge, Brave, Firefox, Opera y Vivaldi (UI Automation, sin administrador).
+- **Ventanas por modo**: «Guardar disposición actual» en cada modo; al activarlo abre lo que falte y pone cada ventana en su sitio.
+- **Freno, pases y registro**: iguales que en el celular.
+- **Sincronización**: Ajustes → Celular. Crea un código `umbral1|tema|clave` y pégalo en el celular (Ajustes → Sincronización). Los mensajes van por ntfy.sh cifrados con AES-256-GCM (llave PBKDF2 de tu clave); solo se sincroniza activar y salir de un modo.
+
+Instalar: ejecuta `windows\instalar.bat` (necesita Python 3.11–3.13). Crea el entorno, un acceso en el menú Inicio y el arranque con Windows en la bandeja. Para abrirlo a mano: `windows\Umbral.bat`.
 
 ## Instalar
 

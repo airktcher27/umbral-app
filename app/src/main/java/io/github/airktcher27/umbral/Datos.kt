@@ -43,6 +43,11 @@ data class Ajustes(
     val modoColor: String = "auto",
     val espera: Int = 60,
     val minutosPase: Int = 5,
+    /** Sincronización con el PC por ntfy (mensajes cifrados). */
+    val sincro: Boolean = false,
+    val servidor: String = "https://ntfy.sh",
+    val tema: String = "",
+    val clave: String = "",
 )
 
 data class Estado(
@@ -55,7 +60,11 @@ data class Estado(
     val ajustes: Ajustes = Ajustes(),
     val sesionModo: String? = null,
     val sesionDesde: Long = 0L,
+    /** 2: modo Concentración y juegos en Estudio. */
+    val version: Int = VERSION_DATOS,
 )
+
+const val VERSION_DATOS = 2
 
 object Almacen {
     // Va primero: _estado la usa al crearse y Kotlin inicializa en orden de declaración.
@@ -63,6 +72,12 @@ object Almacen {
         "com.instagram.android", "com.instagram.barcelona", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
         "com.google.android.youtube", "com.twitter.android", "com.facebook.katana", "com.reddit.frontpage",
         "com.netflix.mediaclient", "com.snapchat.android", "tv.twitch.android.app", "com.pinterest",
+        "com.valvesoftware.android.steam.community",
+    )
+    private const val DISCORD = "com.discord"
+    private val SITIOS = listOf(
+        "youtube.com", "instagram.com", "tiktok.com", "x.com", "twitter.com", "reddit.com", "facebook.com",
+        "twitch.tv", "threads.net",
     )
 
     private var prefs: SharedPreferences? = null
@@ -76,8 +91,12 @@ object Almacen {
         val p = ctx.applicationContext.getSharedPreferences("umbral", Context.MODE_PRIVATE)
         prefs = p
         val texto = p.getString("estado", null)
-        _estado.value = texto?.let { runCatching { estadoDe(JSONObject(it)) }.getOrNull() }
-            ?: Estado(modos = modosIniciales(Apps.instaladasSet(ctx)))
+        val leido = texto?.let { runCatching { estadoDe(JSONObject(it)) }.getOrNull() }
+        _estado.value = if (leido != null) {
+            migrar(leido, ctx).also { if (it.version != leido.version) p.edit().putString("estado", aJson(it).toString()).apply() }
+        } else {
+            Estado(modos = modosIniciales(Apps.instaladasSet(ctx), Apps.juegos(ctx)))
+        }
     }
 
     @Synchronized
@@ -87,15 +106,38 @@ object Almacen {
         prefs?.edit()?.putString("estado", aJson(nuevo).toString())?.apply()
     }
 
-    fun modosIniciales(instaladas: Set<String>) = listOf(
-        Modo(
-            id = "estudio", nombre = "Estudio", bloquea = true,
-            apps = DISTRACTORAS.filter { it in instaladas }.toSet(),
-            sitios = listOf("youtube.com", "instagram.com", "tiktok.com", "x.com", "twitter.com", "reddit.com", "facebook.com", "twitch.tv"),
-            horarios = emptyList(),
-        ),
-        Modo(id = "juego", nombre = "Juego", bloquea = false, apps = emptySet(), sitios = emptyList(), horarios = emptyList()),
+    /** Los ids (estudio, concentracion, juego) son los mismos del PC: así se sincronizan. */
+    fun modosIniciales(instaladas: Set<String>, juegos: Set<String> = emptySet()): List<Modo> {
+        val estudio = DISTRACTORAS.filter { it in instaladas }.toSet() + juegos
+        return listOf(
+            Modo("estudio", "Estudio", true, estudio, SITIOS, emptyList()),
+            concentracion(estudio, instaladas),
+            Modo("juego", "Juego", false, emptySet(), emptyList(), emptyList()),
+        )
+    }
+
+    private fun concentracion(baseApps: Set<String>, instaladas: Set<String>, baseSitios: List<String> = SITIOS) = Modo(
+        "concentracion", "Concentración", true,
+        baseApps + (if (DISCORD in instaladas) setOf(DISCORD) else emptySet()),
+        (baseSitios + "discord.com").distinct(), emptyList(),
     )
+
+    /** De la versión 1: agrega Steam y los juegos a Estudio y crea Concentración (= Estudio + Discord). */
+    private fun migrar(e: Estado, ctx: Context): Estado {
+        if (e.version >= VERSION_DATOS) return e
+        val instaladas = Apps.instaladasSet(ctx)
+        val extra = Apps.juegos(ctx) + listOf("com.valvesoftware.android.steam.community").filter { it in instaladas }
+        var modos = e.modos.map { m ->
+            if (m.id == "estudio") m.copy(apps = m.apps + extra, sitios = (m.sitios + "threads.net").distinct()) else m
+        }
+        if (modos.none { it.id == "concentracion" }) {
+            val est = modos.find { it.id == "estudio" }
+            val c = concentracion(est?.apps ?: extra, instaladas, est?.sitios ?: SITIOS)
+            val i = modos.indexOfFirst { it.id == "estudio" }
+            modos = if (i >= 0) modos.take(i + 1) + c + modos.drop(i + 1) else modos + c
+        }
+        return e.copy(modos = modos, version = VERSION_DATOS)
+    }
 
     fun nuevoId() = "m" + System.currentTimeMillis().toString(36)
 
@@ -104,7 +146,7 @@ object Almacen {
     private fun JSONArray.objetos() = (0 until length()).map { getJSONObject(it) }
 
     private fun aJson(e: Estado): JSONObject = JSONObject().apply {
-        put("version", 1)
+        put("version", e.version)
         put("modos", JSONArray(e.modos.map { m ->
             JSONObject()
                 .put("id", m.id).put("nombre", m.nombre).put("bloquea", m.bloquea)
@@ -130,7 +172,9 @@ object Almacen {
         }))
         put("ajustes", JSONObject()
             .put("estilo", e.ajustes.estilo).put("modoColor", e.ajustes.modoColor)
-            .put("espera", e.ajustes.espera).put("minutosPase", e.ajustes.minutosPase))
+            .put("espera", e.ajustes.espera).put("minutosPase", e.ajustes.minutosPase)
+            .put("sincro", e.ajustes.sincro).put("servidor", e.ajustes.servidor)
+            .put("tema", e.ajustes.tema).put("clave", e.ajustes.clave))
         e.sesionModo?.let { put("sesionModo", it) }
         put("sesionDesde", e.sesionDesde)
     }
@@ -165,11 +209,16 @@ object Almacen {
             modoColor = a.optString("modoColor", "auto"),
             espera = a.optInt("espera", 60),
             minutosPase = a.optInt("minutosPase", 5),
+            sincro = a.optBoolean("sincro", false),
+            servidor = a.optString("servidor", "https://ntfy.sh"),
+            tema = a.optString("tema", ""),
+            clave = a.optString("clave", ""),
         )
         return Estado(
             modos = modos, manual = manual, saltar = saltar, pases = pases, eventos = eventos, ajustes = ajustes,
             sesionModo = if (o.has("sesionModo")) o.getString("sesionModo") else null,
             sesionDesde = o.optLong("sesionDesde"),
+            version = o.optInt("version", 1),
         )
     }
 }
