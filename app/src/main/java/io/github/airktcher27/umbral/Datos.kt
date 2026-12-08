@@ -58,6 +58,13 @@ data class Estado(
 )
 
 object Almacen {
+    // Va primero: _estado la usa al crearse y Kotlin inicializa en orden de declaración.
+    private val DISTRACTORAS = listOf(
+        "com.instagram.android", "com.instagram.barcelona", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
+        "com.google.android.youtube", "com.twitter.android", "com.facebook.katana", "com.reddit.frontpage",
+        "com.netflix.mediaclient", "com.snapchat.android", "tv.twitch.android.app", "com.pinterest",
+    )
+
     private var prefs: SharedPreferences? = null
     private val _estado = MutableStateFlow(Estado(modos = modosIniciales(emptySet())))
     val estado: StateFlow<Estado> = _estado
@@ -79,12 +86,6 @@ object Almacen {
         _estado.value = nuevo
         prefs?.edit()?.putString("estado", aJson(nuevo).toString())?.apply()
     }
-
-    private val DISTRACTORAS = listOf(
-        "com.instagram.android", "com.instagram.barcelona", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
-        "com.google.android.youtube", "com.twitter.android", "com.facebook.katana", "com.reddit.frontpage",
-        "com.netflix.mediaclient", "com.snapchat.android", "tv.twitch.android.app", "com.pinterest",
-    )
 
     fun modosIniciales(instaladas: Set<String>) = listOf(
         Modo(
