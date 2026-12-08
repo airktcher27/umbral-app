@@ -20,7 +20,7 @@ data class Modo(
 )
 
 /** Un modo activado a mano. hasta = null es «sin límite». */
-data class Manual(val modoId: String, val desde: Long, val hasta: Long?)
+data class Manual(val modoId: String, val desde: Long, val hasta: Long?, val tarea: String = "")
 
 /** «Solo N minutos» a una app (clave "app:paquete") o a un sitio ("web:dominio"). */
 data class Pase(val clave: String, val etiqueta: String, val hasta: Long, val eventoT: Long)
@@ -157,7 +157,7 @@ object Almacen {
                 }))
         }))
         e.manual?.let { m ->
-            put("manual", JSONObject().put("modo", m.modoId).put("desde", m.desde).apply { m.hasta?.let { put("hasta", it) } })
+            put("manual", JSONObject().put("modo", m.modoId).put("desde", m.desde).put("tarea", m.tarea).apply { m.hasta?.let { put("hasta", it) } })
         }
         put("saltar", JSONObject().apply { e.saltar.forEach { (k, v) -> put(k, v) } })
         put("pases", JSONArray(e.pases.map { p ->
@@ -194,7 +194,7 @@ object Almacen {
             )
         }
         val manual = o.optJSONObject("manual")?.let { m ->
-            Manual(m.getString("modo"), m.getLong("desde"), if (m.has("hasta")) m.getLong("hasta") else null)
+            Manual(m.getString("modo"), m.getLong("desde"), if (m.has("hasta")) m.getLong("hasta") else null, m.optString("tarea"))
         }
         val saltar = o.optJSONObject("saltar")?.let { s -> s.keys().asSequence().associateWith { s.getLong(it) } } ?: emptyMap()
         val pases = o.optJSONArray("pases")?.objetos()?.map { p ->

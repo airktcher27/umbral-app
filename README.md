@@ -4,7 +4,10 @@ Modos de estudio y juego con bloqueo de distracciones. Parte de las *Apps de Mat
 
 - **Fase 1 · celular (Android)**: hecha.
 - **Fase 2 · programa para Windows** (carpeta `windows/`), sincronizado con el celular: hecha.
-- Fase 3 · conexiones con Semestre e Inicio.
+- **Fase 3 · conexiones**: hecha.
+  - **Tarjeta en Inicio**: modo activo (y para qué tarea), tiempo de hoy por modo, intentos bloqueados y pases. El celular y el PC publican un resumen cifrado por ntfy (solo cuando cambia, como mucho cada 10 min) e Inicio lo lee.
+  - **«Estudiar esto»** en las tareas de Semestre y en las notas de Notas: activa Estudio o Concentración en los dos equipos con el nombre de la tarea, que queda en el registro.
+  - Las apps web usan `js/umbral.js` (el mismo archivo en las tres) y el código de enlace se pega una sola vez: lo comparten porque viven en el mismo sitio.
 
 Modos que vienen de fábrica, con los mismos ids en los dos equipos:
 **Estudio** (redes, YouTube, Steam y juegos), **Concentración** (lo de Estudio más Discord) y **Juego** (sin bloqueos).

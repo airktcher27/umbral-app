@@ -542,6 +542,8 @@ class PaginaHoy(Pagina):
             else:
                 hasta = f"por horario hasta las {hora(act['hasta'])}"
             v.addWidget(QLabel(f"Llevas {duracion(llevas)} · {hasta}"))
+            if a.motor.tarea_actual():
+                v.addWidget(QLabel(f"Para: {a.motor.tarea_actual()}"))
             fila = QHBoxLayout()
             for otro in a.motor.e["modos"]:
                 if otro["id"] != m["id"]:
@@ -675,6 +677,8 @@ class PaginaRegistro(Pagina):
                 elif ev["tipo"] == "pase":
                     est = {"a tiempo": "volviste a tiempo", "tarde": "Umbral lo cerró"}.get(ev["resultado"], "en curso")
                     lineas.append((ev["t"], f"{h} · {(ev['fin'] - ev['t']) // 60_000} min en {ev['etiqueta']} · {est}"))
+                elif ev["tipo"] == "tarea":
+                    lineas.append((ev["t"], f"{h} · {a.motor.nombre(ev['modo'])} para «{ev['etiqueta']}»"))
                 elif ev["tipo"] == "salida":
                     lineas.append((ev["t"], f"{h} · Saliste de {a.motor.nombre(ev['modo'])} antes de tiempo"))
             if not r["minutos"] and not r["bloqueos"] and not lineas:
@@ -1121,6 +1125,7 @@ class Umbral(QObject):
                 QTimer.singleShot(300, lambda v=act["modo"]["ventanas"]: Ordenador.ordenar(v))
             self.bandeja.showMessage("Umbral", f"{act['modo']['nombre']} activado" if act else "Sin modo activo",
                                      QSystemTrayIcon.Information, 2500)
+            self.publicar_resumen(urgente=True)
         self.evaluar()
         self.refrescar()
 
@@ -1193,6 +1198,7 @@ class Umbral(QObject):
 
     def _tic(self):
         self.motor.revisar()
+        self.publicar_resumen()
         t = ahora()
         hwnd, pid, exe, dom = self.delante
         base = ntpath.basename(exe).lower()
@@ -1211,6 +1217,22 @@ class Umbral(QObject):
                 p.refrescar()
 
     # ---------- sincronización ----------
+    def publicar_resumen(self, urgente: bool = False):
+        """Resumen para la tarjeta de Inicio. Solo si cambió; como mucho cada 10 min (salvo cambio de modo)
+        y al menos cada 3 h para que ntfy (que guarda ~12 h) siempre tenga uno."""
+        if not self.sinc.lista():
+            return
+        import json
+        msg = self.motor.resumen_para_inicio("PC")
+        firma = json.dumps(msg, sort_keys=True)
+        transcurrido = time.time() - getattr(self, "_ult_res", 0)
+        if firma == getattr(self, "_firma_res", None) and transcurrido < 3 * 3600:
+            return
+        if not urgente and transcurrido < 600:
+            return
+        self._firma_res, self._ult_res = firma, time.time()
+        self.motor._publicar(msg)
+
     def texto_sincro(self) -> str:
         s = self.alm.ajustes["sincro"]
         if not s["activa"]:

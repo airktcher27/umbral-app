@@ -63,6 +63,7 @@ fun PantallaRegistro(e: Estado, ahora: Long) {
                             lineas += v.t to "$hora · ${(v.fin - v.t) / 60_000L} min en ${v.etiqueta} · $estado"
                         }
                         "salida" -> lineas += v.t to "$hora · Saliste de ${Motor.nombreModo(e, v.modo)} antes de tiempo"
+                        "tarea" -> lineas += v.t to "$hora · ${Motor.nombreModo(e, v.modo)} para «${v.etiqueta}»"
                     }
                 }
                 if (r.minutos.isEmpty() && r.bloqueos.isEmpty() && lineas.isEmpty()) continue

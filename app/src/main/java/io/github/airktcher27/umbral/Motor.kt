@@ -81,16 +81,66 @@ object Motor {
         return null
     }
 
-    fun activar(ctx: Context, modoId: String, minutos: Int?, publicar: Boolean = true, desde: Long? = null, hastaFijo: Long? = null) {
+    fun activar(
+        ctx: Context, modoId: String, minutos: Int?, publicar: Boolean = true,
+        desde: Long? = null, hastaFijo: Long? = null, tarea: String = "",
+    ) {
         val t = ahora()
         val inicio = desde ?: t
         val hasta = hastaFijo ?: minutos?.let { m -> t + m * 60_000L }
-        Almacen.cambiar { it.copy(manual = Manual(modoId, inicio, hasta), saltar = it.saltar - modoId) }
+        Almacen.cambiar {
+            it.copy(
+                manual = Manual(modoId, inicio, hasta, tarea),
+                saltar = it.saltar - modoId,
+                eventos = if (tarea.isNotBlank()) it.eventos + Evento(t, "tarea", modoId, tarea) else it.eventos,
+            )
+        }
         revisar(ctx, forzar = true)
         if (publicar) {
             Sincro.publicar(ctx, JSONObject().put("tipo", "activar").put("modo", modoId).put("desde", inicio)
-                .put("hasta", hasta ?: JSONObject.NULL))
+                .put("hasta", hasta ?: JSONObject.NULL).put("tarea", tarea))
         }
+    }
+
+    fun tareaActual(e: Estado, t: Long = ahora()): String {
+        val a = activo(e, t) ?: return ""
+        return if (a.manual) e.manual?.tarea.orEmpty() else ""
+    }
+
+    private var firmaResumen: String? = null
+    private var ultimoResumen = 0L
+
+    /**
+     * Resumen para la tarjeta de Inicio. Solo si cambió; como mucho cada 10 min (salvo cambio de modo)
+     * y al menos cada 3 h para que ntfy (que guarda ~12 h) siempre tenga uno.
+     */
+    fun publicarResumen(ctx: Context, urgente: Boolean = false) {
+        val e = Almacen.actual
+        val a = e.ajustes
+        if (!a.sincro || a.tema.isBlank() || a.clave.isBlank()) return
+        val t = ahora()
+        val ini = inicioDia(t)
+        val corte = if (e.sesionModo != null && e.sesionDesde > 0) e.sesionDesde else t
+        val r = resumenDia(e, ini, inicioDia(t, 1), corte)
+        val act = activo(e, t)
+        val msg = JSONObject()
+            .put("tipo", "resumen").put("equipo", "Celular")
+            .put("dia", java.time.LocalDate.now().toString())
+            .put("minutos", JSONObject(r.minutos as Map<*, *>))
+            .put("bloqueos", JSONObject(r.bloqueos as Map<*, *>))
+            .put("pases", r.pases).put("aTiempo", r.aTiempo).put("tarde", r.tarde)
+            .put("sesion", if (e.sesionModo != null && e.sesionDesde > 0)
+                JSONObject().put("modo", e.sesionModo).put("desde", maxOf(e.sesionDesde, ini)) else JSONObject.NULL)
+            .put("activo", if (act != null) JSONObject().put("modo", act.modo.id)
+                .put("hasta", act.hasta ?: JSONObject.NULL).put("tarea", tareaActual(e, t)) else JSONObject.NULL)
+            .put("nombres", JSONObject(e.modos.associate { it.id to it.nombre } as Map<*, *>))
+        val firma = msg.toString()
+        val transcurrido = t - ultimoResumen
+        if (firma == firmaResumen && transcurrido < 3 * 3_600_000L) return
+        if (!urgente && transcurrido < 600_000L) return
+        firmaResumen = firma
+        ultimoResumen = t
+        Sincro.publicar(ctx, msg)
     }
 
     /** Salir del modo activo (después del freno si bloquea). */
@@ -121,14 +171,15 @@ object Motor {
                 val a = activo(e)
                 if (a != null && a.modo.id == modo.id && a.manual && a.hasta == hasta) return null
                 val desde = msg.optLong("desde", ahora()).takeIf { it > 0 }
-                activar(ctx, modo.id, null, publicar = false, desde = desde, hastaFijo = hasta)
-                return "${modo.nombre} activado desde el PC"
+                val tarea = msg.optString("tarea")
+                activar(ctx, modo.id, null, publicar = false, desde = desde, hastaFijo = hasta, tarea = tarea)
+                return if (tarea.isNotBlank()) "${modo.nombre} activado para «$tarea»" else "${modo.nombre} activado desde el otro equipo"
             }
             "salir" -> {
                 val a = activo(e) ?: return null
                 if (a.modo.id != modo.id) return null
                 salir(ctx, publicar = false)
-                return "Saliste de ${modo.nombre} en el PC"
+                return "Saliste de ${modo.nombre} en el otro equipo"
             }
         }
         return null
@@ -190,12 +241,14 @@ object Motor {
             }
         }
         val nueva = "${a?.modo?.id}|${a?.modo?.nombre}|${a?.hasta}|${e.ajustes.estilo}|${e.ajustes.modoColor}|${e.modos.joinToString { it.nombre }}"
+        val cambioModo = nueva.substringBefore('|') != firma?.substringBefore('|')
         if (forzar || nueva != firma) {
             firma = nueva
             Avisos.actualizar(ctx, a)
             WidgetUmbral.actualizar(ctx)
             TileUmbral.pedirActualizar(ctx)
         }
+        publicarResumen(ctx, urgente = cambioModo)
     }
 
     fun resumenDia(e: Estado, inicio: Long, fin: Long, t: Long = ahora()): Resumen {

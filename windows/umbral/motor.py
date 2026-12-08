@@ -134,18 +134,45 @@ class Motor:
     def activo(self, t=None):
         return activo(self.e, t)
 
+    def tarea_actual(self) -> str:
+        a = self.activo()
+        return (self.e.get("manual") or {}).get("tarea", "") if a and a["manual"] else ""
+
+    def resumen_para_inicio(self, equipo: str) -> dict:
+        """Lo que Inicio muestra en su tarjeta: tiempo de hoy por modo (sin la sesión en curso, que Inicio
+        cuenta en vivo), intentos bloqueados, pases y el modo activo."""
+        t = ahora()
+        ini = inicio_dia(t)
+        e = self.e
+        sesion = None
+        corte = t
+        if e["sesion_modo"] and e["sesion_desde"]:
+            corte = e["sesion_desde"]
+            sesion = {"modo": e["sesion_modo"], "desde": max(e["sesion_desde"], ini)}
+        r = self.resumen_dia(ini, inicio_dia(t, 1), corte)
+        a = self.activo(t)
+        return {
+            "tipo": "resumen", "equipo": equipo, "dia": _dt(t).strftime("%Y-%m-%d"),
+            "minutos": r["minutos"], "bloqueos": r["bloqueos"], "pases": r["pases"],
+            "aTiempo": r["a_tiempo"], "tarde": r["tarde"], "sesion": sesion,
+            "activo": {"modo": a["modo"]["id"], "hasta": a["hasta"], "tarea": self.tarea_actual()} if a else None,
+            "nombres": {m["id"]: m["nombre"] for m in e["modos"]},
+        }
+
     # ---------- modos ----------
     def activar(self, mid: str, minutos: int | None = None, publicar: bool = True,
-                desde: int | None = None, hasta: int | None = None):
+                desde: int | None = None, hasta: int | None = None, tarea: str = ""):
         t = ahora()
         desde = desde or t
         if hasta is None and minutos:
             hasta = t + minutos * 60_000
-        self.e["manual"] = {"modo": mid, "desde": desde, "hasta": hasta}
+        self.e["manual"] = {"modo": mid, "desde": desde, "hasta": hasta, "tarea": tarea or ""}
         self.e["saltar"].pop(mid, None)
+        if tarea:
+            self.e["eventos"].append({"t": t, "tipo": "tarea", "modo": mid, "etiqueta": tarea})
         self.revisar(forzar=True)
         if publicar:
-            self._publicar({"tipo": "activar", "modo": mid, "desde": desde, "hasta": hasta})
+            self._publicar({"tipo": "activar", "modo": mid, "desde": desde, "hasta": hasta, "tarea": tarea or ""})
 
     def salir(self, publicar: bool = True):
         t = ahora()
@@ -177,8 +204,9 @@ class Motor:
             a = self.activo()
             if a and a["modo"]["id"] == mid and a["manual"] and a["hasta"] == hasta:
                 return None
-            self.activar(mid, publicar=False, desde=msg.get("desde"), hasta=hasta)
-            return f"{m['nombre']} activado desde el otro equipo"
+            tarea = msg.get("tarea") or ""
+            self.activar(mid, publicar=False, desde=msg.get("desde"), hasta=hasta, tarea=tarea)
+            return f"{m['nombre']} activado" + (f" para «{tarea}»" if tarea else " desde el otro equipo")
         if tipo == "salir":
             a = self.activo()
             if a and a["modo"]["id"] == mid:

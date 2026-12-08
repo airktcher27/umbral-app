@@ -106,6 +106,10 @@ private fun TarjetaModo(e: Estado, a: Activo?, ahora: Long, pedirFreno: (PedidoF
                     },
                     style = MaterialTheme.typography.bodyLarge, color = letra.copy(alpha = 0.85f),
                 )
+                val tarea = Motor.tareaActual(e, ahora)
+                if (tarea.isNotBlank()) {
+                    Text("Para: $tarea", style = MaterialTheme.typography.titleMedium, color = letra)
+                }
                 Spacer(Modifier.height(16.dp))
                 val otros = e.modos.filter { it.id != a.modo.id }
                 if (otros.isNotEmpty()) {
