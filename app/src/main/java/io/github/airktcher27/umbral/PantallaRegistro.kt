@@ -1,0 +1,214 @@
+package io.github.airktcher27.umbral
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+
+@Composable
+fun PantallaRegistro(e: Estado, ahora: Long) {
+    val l = look()
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Encabezado("Registro", subtitulo = "Últimos 7 días")
+        Column(
+            Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            var alguno = false
+            for (d in 0L..6L) {
+                val inicio = Motor.inicioDia(ahora, -d)
+                val fin = Motor.inicioDia(ahora, -d + 1)
+                val r = Motor.resumenDia(e, inicio, fin, ahora)
+                val lineas = mutableListOf<Pair<Long, String>>()
+                e.eventos.filter { it.t in inicio until fin }.forEach { v ->
+                    val hora = Tiempo.hora(ctx, v.t)
+                    when (v.tipo) {
+                        "sesion" -> lineas += v.t to "$hora–${Tiempo.hora(ctx, v.fin)} · ${Motor.nombreModo(e, v.modo)} (${Tiempo.duracion((v.fin - v.t) / 60_000L)})"
+                        "pase" -> {
+                            val estado = when (v.resultado) { "a tiempo" -> "volviste a tiempo"; "tarde" -> "Umbral lo cerró"; else -> "en curso" }
+                            lineas += v.t to "$hora · ${(v.fin - v.t) / 60_000L} min en ${v.etiqueta} · $estado"
+                        }
+                        "salida" -> lineas += v.t to "$hora · Saliste de ${Motor.nombreModo(e, v.modo)} antes de tiempo"
+                    }
+                }
+                if (r.minutos.isEmpty() && r.bloqueos.isEmpty() && lineas.isEmpty()) continue
+                alguno = true
+                Tarjeta {
+                    Etiqueta(if (d == 0L) "Hoy" else if (d == 1L) "Ayer" else Tiempo.diaCorto(inicio))
+                    Spacer(Modifier.height(6.dp))
+                    r.minutos.forEach { (modo, min) -> Fila(Motor.nombreModo(e, modo), Tiempo.duracion(min)) }
+                    if (r.bloqueos.isNotEmpty()) {
+                        Fila("Intentos bloqueados", r.bloqueos.values.sum().toString())
+                        Text(
+                            r.bloqueos.entries.sortedByDescending { it.value }.joinToString(" · ") { "${it.key} ×${it.value}" },
+                            style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                        )
+                    }
+                    if (lineas.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = l.p.line)
+                        lineas.sortedByDescending { it.first }.forEach { (_, texto) ->
+                            Text(texto, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (!alguno) {
+                Tarjeta { Text("Todavía no hay registro. Empieza un modo desde Hoy.", color = l.p.muted) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
+    val l = look()
+    val ctx = LocalContext.current
+    val a = Motor.activo(e, ahora)
+    val trabado = a?.modo?.bloquea == true
+    val oscuroSistema = androidx.compose.foundation.isSystemInDarkTheme()
+
+    fun cambiarFreno(f: (Ajustes) -> Ajustes) {
+        if (trabado) {
+            Toast.makeText(ctx, "No se puede cambiar con ${a?.modo?.nombre} activo", Toast.LENGTH_SHORT).show()
+        } else {
+            Almacen.cambiar { it.copy(ajustes = f(it.ajustes)) }
+        }
+    }
+    fun cambiarAspecto(f: (Ajustes) -> Ajustes) {
+        Almacen.cambiar { it.copy(ajustes = f(it.ajustes)) }
+        Motor.revisar(ctx, forzar = true)
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Encabezado("Ajustes")
+        Column(
+            Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Tarjeta {
+                Etiqueta("Apariencia")
+                Spacer(Modifier.height(10.dp))
+                Text("Estilo", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                val modoEf = Apariencia.modoEfectivo(e.ajustes, oscuroSistema)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Apariencia.ESTILOS.forEach { (id, nombre) ->
+                        val pal = Apariencia.paleta(id, modoEf)
+                        val sel = e.ajustes.estilo == id
+                        Surface(
+                            onClick = { cambiarAspecto { it.copy(estilo = id) } },
+                            shape = RoundedCornerShape(16.dp), color = pal.bg,
+                            border = BorderStroke(if (sel) 2.5.dp else 1.dp, if (sel) l.p.ink else l.p.line),
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(pal.accent, pal.surface2, pal.ink).forEach { col ->
+                                        Box(Modifier.size(16.dp).background(col, CircleShape))
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(nombre, style = MaterialTheme.typography.labelLarge, color = pal.ink)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Modo", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Apariencia.MODOS.forEach { (id, nombre) ->
+                        Pildora(nombre, e.ajustes.modoColor == id, { cambiarAspecto { it.copy(modoColor = id) } })
+                    }
+                }
+            }
+
+            Tarjeta {
+                Etiqueta("Freno")
+                Spacer(Modifier.height(10.dp))
+                Text("Espera antes de salir de un modo o abrir algo bloqueado", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30 to "30 s", 60 to "1 min", 120 to "2 min").forEach { (s, t) ->
+                        Pildora(t, e.ajustes.espera == s, { cambiarFreno { it.copy(espera = s) } })
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Duración de «solo unos minutos»", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(3, 5, 10).forEach { m ->
+                        Pildora("$m min", e.ajustes.minutosPase == m, { cambiarFreno { it.copy(minutosPase = m) } })
+                    }
+                }
+                if (trabado) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Con un modo de bloqueo activo, el freno no se puede cambiar.", style = MaterialTheme.typography.bodySmall, color = l.p.alert)
+                }
+            }
+
+            Tarjeta {
+                Etiqueta("Permisos")
+                Spacer(Modifier.height(6.dp))
+                Fila("Servicio de bloqueo", if (servicioOk) "Activo" else "Apagado")
+                Boton(
+                    "Abrir Accesibilidad", { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = l.p.line)
+                Fila("Avisos", if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) "Activos" else "Apagados")
+                Boton(
+                    "Abrir info de la app", {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                    },
+                    Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Apagar el servicio de bloqueo en Accesibilidad desactiva Umbral. La app no lo impide: es un acuerdo contigo mismo.",
+                    style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                )
+            }
+
+            Tarjeta {
+                Etiqueta("Acerca de")
+                Spacer(Modifier.height(6.dp))
+                val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Umbral $version", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    "Fase 1: celular. Lo que sigue: el programa para Windows (teclas, ventanas y bloqueo en el PC) sincronizado con el celular, y luego la conexión con Semestre e Inicio.",
+                    style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                )
+            }
+        }
+    }
+}

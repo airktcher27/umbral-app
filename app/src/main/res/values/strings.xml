@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accesibilidad_descripcion">Umbral usa este servicio solo para saber qué app tienes abierta y leer la barra de direcciones de los navegadores, y así tapar lo que bloqueaste en el modo activo. No lee lo que escribes ni envía nada a internet.</string>
+    <string name="widget_descripcion">Modo activo y botones para cambiar</string>
+</resources>
