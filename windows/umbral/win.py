@@ -12,7 +12,27 @@ import time
 
 ES_WINDOWS = sys.platform == "win32"
 
-NAVEGADORES = {"chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe"}
+# Navegadores de la familia Firefox (la barra de direcciones se llama «urlbar-input») y de la familia Chrome
+FIREFOX = {"firefox.exe", "zen.exe", "floorp.exe", "librewolf.exe", "waterfox.exe", "mullvadbrowser.exe"}
+CHROMIUM = {"chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe", "thorium.exe", "chromium.exe",
+            "arc.exe", "yandex.exe", "browser.exe"}
+NAVEGADORES = FIREFOX | CHROMIUM
+
+# Respaldo cuando no se puede leer la dirección: el título de la pestaña («… - YouTube — Zen Browser»)
+TITULOS = {
+    "youtube.com": ("youtube",), "instagram.com": ("instagram",), "tiktok.com": ("tiktok",),
+    "reddit.com": ("reddit",), "facebook.com": ("facebook",), "twitch.tv": ("twitch",),
+    "x.com": (" / x", "on x:", "en x:"), "twitter.com": (" / x", "twitter"), "threads.net": ("threads",),
+    "discord.com": ("discord",),
+}
+
+
+def dominio_por_titulo(titulo: str) -> str | None:
+    t = (titulo or "").lower()
+    for sitio, claves in TITULOS.items():
+        if any(c in t for c in claves):
+            return sitio
+    return None
 
 # Lanzadores de juegos y carpetas donde se instalan los juegos
 LANZADORES = {
@@ -288,7 +308,7 @@ class LectorWeb:
             return None
         try:
             ven = auto.ControlFromHandle(hwnd)
-            if exe == "firefox.exe":
+            if exe in FIREFOX:
                 c = ven.EditControl(AutomationId="urlbar-input", searchDepth=25)
             else:
                 barra = ven.ToolBarControl(searchDepth=12)

@@ -153,6 +153,7 @@ class Vigia(threading.Thread):
         self.p = puente
         self.lector = win.LectorWeb()
         self.parar = threading.Event()
+        self.por_titulo = False
 
     def run(self):
         ultimo = None
@@ -171,8 +172,12 @@ class Vigia(threading.Thread):
                 if base in win.NAVEGADORES and (t - ultima_web > 1.0 or not ultimo or ultimo[0] != hwnd):
                     ultima_web = t
                     d = win.dominio_de(self.lector.leer(hwnd, base))
-                    if d:
-                        dominio = d
+                    self.por_titulo = False
+                    if not d:
+                        # Si no se pudo leer la barra de direcciones, el título de la pestaña
+                        d = win.dominio_por_titulo(win.titulo(hwnd))
+                        self.por_titulo = bool(d)
+                    dominio = d or ""
                 actual = (hwnd, pid, exe, dominio)
                 if actual != ultimo or t - ultimo_envio > 2:
                     ultimo, ultimo_envio = actual, t
@@ -842,7 +847,9 @@ class PaginaAjustes(Pagina):
         hwnd, pid, exe, dom = a.delante
         b = a.bloqueo_actual()
         self.diag.setText(
-            f"Al frente: {ntpath.basename(exe) or '—'}  ·  dominio: {dom or '—'}\n"
+            f"Al frente: {ntpath.basename(exe) or '—'}  ·  dominio: {dom or '—'}"
+            f"{' (por el título)' if a.vigia.por_titulo else ''}\n"
+            f"Título: {win.titulo(hwnd)[:80] or '—'}\n"
             f"Bloqueo calculado: {b[0] if b else '—'}  ·  capa visible: {'sí' if a.capa.isVisible() else 'no'}\n"
             f"Sincronización: {a.sinc.estado}")
 

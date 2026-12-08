@@ -27,7 +27,7 @@ Programa de bandeja en PySide6, con los mismos cinco estilos.
 
 - **Teclas globales**: Ctrl+Alt+E (Estudio), Ctrl+Alt+C (Concentración), Ctrl+Alt+J (Juego), Ctrl+Alt+S (salir). Se cambian en Modos y Ajustes.
 - **Bloqueo de programas y juegos**: minimiza el programa y lo tapa con la pantalla de bloqueo. «Bloquear juegos» reconoce Steam, Epic, Riot, Battle.net, EA, Ubisoft, GOG y Xbox, y todo lo que esté en sus carpetas de juegos.
-- **Sitios**: lee la barra de direcciones de Chrome, Edge, Brave, Firefox, Opera y Vivaldi (UI Automation, sin administrador).
+- **Sitios**: lee la barra de direcciones de los navegadores de la familia Chrome (Chrome, Edge, Brave, Opera, Vivaldi, Thorium, Arc…) y Firefox (Firefox, Zen, Floorp, LibreWolf, Waterfox) con UI Automation, sin administrador. Si no puede leerla, reconoce el sitio por el título de la pestaña (YouTube, Instagram, TikTok, Reddit, Facebook, Twitch, X, Threads, Discord).
 - **Ventanas por modo**: «Guardar disposición actual» en cada modo; al activarlo abre lo que falte y pone cada ventana en su sitio.
 - **Freno, pases y registro**: iguales que en el celular.
 - **Sincronización**: Ajustes → Celular. Crea un código `umbral1|tema|clave` y pégalo en el celular (Ajustes → Sincronización). Los mensajes van por ntfy.sh cifrados con AES-256-GCM (llave PBKDF2 de tu clave); solo se sincroniza activar y salir de un modo.
