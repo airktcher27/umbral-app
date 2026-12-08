@@ -48,7 +48,12 @@ class ServicioBloqueo : AccessibilityService() {
 
     private val tic = object : Runnable {
         override fun run() {
-            revisarTiempo()
+            try {
+                revisarTiempo()
+            } catch (e: Throwable) {
+                Diagnostico.error = "${e.javaClass.simpleName}: ${e.message}"
+            }
+            Diagnostico.tic = System.currentTimeMillis()
             handler.postDelayed(this, if (Almacen.actual.pases.isEmpty()) 10_000L else 4_000L)
         }
     }
@@ -57,11 +62,13 @@ class ServicioBloqueo : AccessibilityService() {
         Almacen.iniciar(this)
         Avisos.canal(this)
         capa = Capa(this)
+        Diagnostico.conectado = System.currentTimeMillis()
         handler.post(tic)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(tic)
+        Diagnostico.conectado = 0L
         if (::capa.isInitialized) capa.quitar()
         super.onDestroy()
     }
@@ -71,26 +78,53 @@ class ServicioBloqueo : AccessibilityService() {
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {
         ev ?: return
         if (!::capa.isInitialized) return
+        try {
+            manejar(ev)
+        } catch (e: Throwable) {
+            Diagnostico.error = "${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun manejar(ev: AccessibilityEvent) {
         val tipo = ev.eventType
         val t = SystemClock.uptimeMillis()
+        val pkg = ev.packageName?.toString()
+        Diagnostico.eventos++
+        Diagnostico.ultimoEvento = "${nombreTipo(tipo)} · ${pkg ?: "—"}"
+        Diagnostico.ultimoEventoT = System.currentTimeMillis()
 
-        // No se confía en el aviso de «cambió la ventana» (algunas marcas, como Xiaomi, no lo mandan
-        // al abrir una app desde el inicio): con cualquier cambio en pantalla se mira qué app está al frente.
-        val cambioDeVentana = tipo == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || tipo == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        if (cambioDeVentana || t - ultimaMirada > 400) {
-            ultimaMirada = t
-            val delante = appDelante()
-            if (delante != null && delante != paquete) {
-                paquete = delante
-                dominio = ""
-                evaluar()
-            } else if (cambioDeVentana) {
-                evaluar()
+        var delante: String? = null
+        when (tipo) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> if (pkg != null) {
+                if (pkg == packageName) {
+                    // La capa también es de Umbral: solo cuentan las pantallas de la app.
+                    if (ev.className?.toString().orEmpty().endsWith("Activity")) delante = pkg
+                } else if (!ignorable(pkg)) {
+                    delante = pkg
+                }
+            }
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> Diagnostico.ventanaActiva = appDelante() ?: "—"
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // Algunas marcas (Xiaomi) no avisan el cambio de ventana al abrir una app desde el inicio:
+                // si llegan cambios de contenido de otra app desde la ventana activa, esa app está al frente.
+                if (pkg != null && pkg != paquete && pkg != packageName && t - ultimaMirada > 300) {
+                    ultimaMirada = t
+                    val activa = runCatching { rootInActiveWindow?.windowId }.getOrNull()
+                    if (activa != null && ev.windowId == activa && !ignorable(pkg)) delante = pkg
+                }
             }
         }
 
-        if (paquete in NAVEGADORES && ev.packageName?.toString() == paquete) {
-            if (cambioDeVentana || t - ultimaLecturaWeb > 700) {
+        if (delante != null && delante != paquete) {
+            paquete = delante
+            dominio = ""
+            evaluar()
+        } else if (tipo == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || tipo == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            evaluar()
+        }
+
+        if (paquete in NAVEGADORES && pkg == paquete) {
+            if (tipo == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t - ultimaLecturaWeb > 700) {
                 ultimaLecturaWeb = t
                 val d = leerDominio(paquete)
                 if (d != null && d != dominio) {
@@ -99,6 +133,15 @@ class ServicioBloqueo : AccessibilityService() {
                 }
             }
         }
+        Diagnostico.paquete = paquete
+        Diagnostico.dominio = dominio
+    }
+
+    private fun nombreTipo(t: Int) = when (t) {
+        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "ventana"
+        AccessibilityEvent.TYPE_WINDOWS_CHANGED -> "ventanas"
+        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "contenido"
+        else -> "otro($t)"
     }
 
     /**
@@ -109,6 +152,7 @@ class ServicioBloqueo : AccessibilityService() {
         val ventanas = runCatching { windows }.getOrNull().orEmpty()
         val apps = ventanas.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
         val w = apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused }
+        Diagnostico.ventanas = "${ventanas.size} ventanas, ${apps.size} de apps"
         val pkg = runCatching { w?.root?.packageName?.toString() }.getOrNull()
             ?: runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
             ?: return null
@@ -153,6 +197,7 @@ class ServicioBloqueo : AccessibilityService() {
 
     private fun evaluar() {
         val b = bloqueoActual()
+        Diagnostico.bloqueo = b?.first ?: "—"
         if (b == null) {
             if (capa.visible) capa.quitar()
             return
@@ -160,6 +205,7 @@ class ServicioBloqueo : AccessibilityService() {
         val (clave, etiqueta, a) = b
         if (capa.clave == clave) return
         Motor.registrarBloqueo(a.modo.id, etiqueta)
+        Diagnostico.ultimaCapa = "$etiqueta · ${java.text.DateFormat.getTimeInstance().format(java.util.Date())}"
         capa.mostrar(
             clave, etiqueta,
             onVolver = {
@@ -180,12 +226,8 @@ class ServicioBloqueo : AccessibilityService() {
     /** Cada pocos segundos: confirma qué app está delante de verdad, cierra pases vencidos y revisa horarios. */
     private fun revisarTiempo() {
         Motor.revisar(this)
-        appDelante()?.let { delante ->
-            if (delante != paquete) {
-                paquete = delante
-                dominio = ""
-            }
-        }
+        val vista = appDelante()
+        Diagnostico.ventanaActiva = vista ?: "—"
         if (paquete in NAVEGADORES) leerDominio(paquete)?.let { dominio = it }
         val t = Motor.ahora()
         val vencidos = Almacen.actual.pases.filter { it.hasta <= t }
@@ -198,4 +240,20 @@ class ServicioBloqueo : AccessibilityService() {
         }
         evaluar()
     }
+}
+
+/** Lo que ve el servicio, para la tarjeta de diagnóstico de Ajustes. */
+object Diagnostico {
+    @Volatile var conectado = 0L
+    @Volatile var eventos = 0L
+    @Volatile var ultimoEvento = "—"
+    @Volatile var ultimoEventoT = 0L
+    @Volatile var paquete = "—"
+    @Volatile var dominio = ""
+    @Volatile var ventanaActiva = "—"
+    @Volatile var ventanas = "—"
+    @Volatile var bloqueo = "—"
+    @Volatile var ultimaCapa = "—"
+    @Volatile var tic = 0L
+    @Volatile var error = ""
 }

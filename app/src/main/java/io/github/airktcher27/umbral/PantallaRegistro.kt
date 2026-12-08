@@ -26,6 +26,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -197,6 +203,8 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                 )
             }
 
+            TarjetaDiagnostico(e)
+
             Tarjeta {
                 Etiqueta("Acerca de")
                 Spacer(Modifier.height(6.dp))
@@ -208,6 +216,47 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                     "Fase 1: celular. Lo que sigue: el programa para Windows (teclas, ventanas y bloqueo en el PC) sincronizado con el celular, y luego la conexión con Semestre e Inicio.",
                     style = MaterialTheme.typography.bodySmall, color = l.p.muted,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TarjetaDiagnostico(e: Estado) {
+    val l = look()
+    var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            ahora = System.currentTimeMillis()
+        }
+    }
+    fun hace(t: Long) = if (t == 0L) "nunca" else "hace ${(ahora - t) / 1000} s"
+    val d = Diagnostico
+    val a = Motor.activo(e, ahora)
+    Tarjeta {
+        Etiqueta("Diagnóstico")
+        Spacer(Modifier.height(6.dp))
+        Text("Lo que ve el servicio de bloqueo, en vivo. Sirve para encontrar fallos.", style = MaterialTheme.typography.bodySmall, color = l.p.muted)
+        Spacer(Modifier.height(8.dp))
+        val lineas = listOf(
+            "Servicio" to (if (d.conectado == 0L) "no conectado" else "conectado ${hace(d.conectado)}"),
+            "Revisión periódica" to hace(d.tic),
+            "Eventos recibidos" to d.eventos.toString(),
+            "Último evento" to "${d.ultimoEvento} (${hace(d.ultimoEventoT)})",
+            "App al frente (Umbral cree)" to d.paquete,
+            "Ventana activa (sistema)" to d.ventanaActiva,
+            "Ventanas" to d.ventanas,
+            "Dominio" to d.dominio.ifEmpty { "—" },
+            "Modo" to (a?.let { it.modo.nombre + if (it.modo.bloquea) " (bloquea ${it.modo.apps.size} apps)" else " (sin bloqueo)" } ?: "ninguno"),
+            "Bloqueo calculado" to d.bloqueo,
+            "Última capa" to d.ultimaCapa,
+            "Error" to d.error.ifEmpty { "ninguno" },
+        )
+        lineas.forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(k, Modifier.weight(0.45f), style = MaterialTheme.typography.bodySmall, color = l.p.muted)
+                Text(v, Modifier.weight(0.55f), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
