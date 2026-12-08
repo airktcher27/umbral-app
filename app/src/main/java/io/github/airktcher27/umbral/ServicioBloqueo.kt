@@ -58,7 +58,15 @@ class ServicioBloqueo : AccessibilityService() {
             } catch (e: Throwable) {
                 Diagnostico.error = "${e.javaClass.simpleName}: ${e.message}"
             }
-            Diagnostico.tic = System.currentTimeMillis()
+            val ahora = System.currentTimeMillis()
+            if (Diagnostico.tic != 0L) {
+                val pausa = (ahora - Diagnostico.tic) / 1000
+                if (pausa > Diagnostico.mayorPausa) {
+                    Diagnostico.mayorPausa = pausa
+                    Diagnostico.mayorPausaA = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(ahora))
+                }
+            }
+            Diagnostico.tic = ahora
             handler.postDelayed(this, if (Almacen.actual.pases.isEmpty()) 10_000L else 4_000L)
         }
     }
@@ -68,6 +76,8 @@ class ServicioBloqueo : AccessibilityService() {
         Avisos.canal(this)
         capa = Capa(this)
         Diagnostico.conectado = System.currentTimeMillis()
+        Diagnostico.mayorPausa = 0L
+        Diagnostico.tic = 0L
         primerPlano()
         handler.post(tic)
     }
@@ -287,6 +297,9 @@ object Diagnostico {
     @Volatile var tic = 0L
     @Volatile var error = ""
     @Volatile var primerPlano = "—"
+    /** La revisión corre cada 4–10 s; si Android congela a Umbral, aquí se ve un salto grande. */
+    @Volatile var mayorPausa = 0L
+    @Volatile var mayorPausaA = ""
     @Volatile var cambios: List<String> = emptyList()
 
     fun anotarCambio(paquete: String, por: String) {

@@ -189,6 +189,9 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                     Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true,
                 )
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = l.p.line)
+                Fila("Batería", if (Bateria.sinRestricciones(ctx)) "Sin restricciones" else "Con restricciones")
+                Boton("Quitar restricciones de batería", { Bateria.pedir(ctx) }, Modifier.fillMaxWidth().padding(top = 6.dp), secundario = true)
+                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = l.p.line)
                 Fila("Avisos", if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) "Activos" else "Apagados")
                 Boton(
                     "Abrir info de la app", {
@@ -242,6 +245,8 @@ private fun TarjetaDiagnostico(e: Estado) {
         val lineas = listOf(
             "Servicio" to (if (d.conectado == 0L) "no conectado" else "conectado ${hace(d.conectado)}"),
             "Primer plano" to d.primerPlano,
+            "Batería" to (if (Bateria.sinRestricciones(LocalContext.current)) "sin restricciones" else "con restricciones"),
+            "Mayor pausa entre revisiones" to (if (d.mayorPausa == 0L) "—" else "${d.mayorPausa} s (a las ${d.mayorPausaA})"),
             "Revisión periódica" to hace(d.tic),
             "Eventos recibidos" to d.eventos.toString(),
             "Último evento" to "${d.ultimoEvento} (${hace(d.ultimoEventoT)})",

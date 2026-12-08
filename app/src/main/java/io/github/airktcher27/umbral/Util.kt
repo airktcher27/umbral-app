@@ -102,3 +102,16 @@ object Tiempo {
         return "$dias · ${hhmm(h.inicio)}–${hhmm(h.fin)}$siguiente"
     }
 }
+
+object Bateria {
+    fun sinRestricciones(ctx: Context): Boolean =
+        ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+
+    @android.annotation.SuppressLint("BatteryLife")
+    fun pedir(ctx: Context) {
+        val directo = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${ctx.packageName}"))
+        runCatching { ctx.startActivity(directo) }.onFailure {
+            runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))) }
+        }
+    }
+}

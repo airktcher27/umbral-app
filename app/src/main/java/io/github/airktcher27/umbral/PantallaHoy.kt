@@ -44,6 +44,7 @@ fun PantallaHoy(e: Estado, ahora: Long, servicioOk: Boolean, pedirFreno: (Pedido
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!servicioOk) TarjetaPermiso()
+            if (servicioOk && !Bateria.sinRestricciones(LocalContext.current)) TarjetaBateria()
             TarjetaModo(e, a, ahora, pedirFreno)
             Motor.proximo(e, ahora)?.let { (modo, inicio) ->
                 Tarjeta {
@@ -168,6 +169,27 @@ private fun TarjetaPermiso() {
         )
         Spacer(Modifier.height(8.dp))
         Boton("Abrir Accesibilidad", { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun TarjetaBateria() {
+    val l = look()
+    val ctx = LocalContext.current
+    Tarjeta(color = l.p.accentSoft) {
+        Etiqueta("Falta un paso")
+        Text("Quita las restricciones de batería", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Si no, el sistema pausa a Umbral mientras usas otra app y el bloqueo llega tarde. En Xiaomi: elige «Sin restricciones». Revisa también que «Inicio automático» esté activado.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        Boton("Quitar restricciones", { Bateria.pedir(ctx) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Boton("Abrir info de la app", {
+            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+        }, Modifier.fillMaxWidth(), secundario = true)
     }
 }
 
