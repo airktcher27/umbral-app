@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * El portero. Mira qué app queda delante (y, en los navegadores, qué dominio muestra la barra de direcciones)
@@ -43,6 +44,7 @@ class ServicioBloqueo : AccessibilityService() {
     private var paquete = ""
     private var dominio = ""
     private var ultimaLecturaWeb = 0L
+    private var ultimaMirada = 0L
 
     private val tic = object : Runnable {
         override fun run() {
@@ -69,39 +71,48 @@ class ServicioBloqueo : AccessibilityService() {
     override fun onAccessibilityEvent(ev: AccessibilityEvent?) {
         ev ?: return
         if (!::capa.isInitialized) return
-        val pkg = ev.packageName?.toString() ?: return
+        val tipo = ev.eventType
+        val t = SystemClock.uptimeMillis()
 
-        if (pkg == packageName) {
-            // La capa también es de Umbral: solo cuentan las pantallas de la app (MainActivity, AccionActivity).
-            val clase = ev.className?.toString().orEmpty()
-            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clase.endsWith("Activity")) {
-                paquete = pkg
+        // No se confía en el aviso de «cambió la ventana» (algunas marcas, como Xiaomi, no lo mandan
+        // al abrir una app desde el inicio): con cualquier cambio en pantalla se mira qué app está al frente.
+        val cambioDeVentana = tipo == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || tipo == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (cambioDeVentana || t - ultimaMirada > 400) {
+            ultimaMirada = t
+            val delante = appDelante()
+            if (delante != null && delante != paquete) {
+                paquete = delante
                 dominio = ""
                 evaluar()
+            } else if (cambioDeVentana) {
+                evaluar()
             }
-            return
         }
 
-        if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (ignorable(pkg)) return
-            if (pkg != paquete) {
-                paquete = pkg
-                dominio = ""
-            }
-            evaluar()
-        }
-
-        if (pkg == paquete && pkg in NAVEGADORES) {
-            val t = SystemClock.uptimeMillis()
-            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t - ultimaLecturaWeb > 700) {
+        if (paquete in NAVEGADORES && ev.packageName?.toString() == paquete) {
+            if (cambioDeVentana || t - ultimaLecturaWeb > 700) {
                 ultimaLecturaWeb = t
-                val d = leerDominio(pkg)
+                val d = leerDominio(paquete)
                 if (d != null && d != dominio) {
                     dominio = d
                     evaluar()
                 }
             }
         }
+    }
+
+    /**
+     * La app que está al frente de verdad: la ventana de aplicación activa.
+     * La capa de bloqueo no cuenta (es una ventana de accesibilidad); Umbral sí, para no taparse a sí mismo.
+     */
+    private fun appDelante(): String? {
+        val ventanas = runCatching { windows }.getOrNull().orEmpty()
+        val apps = ventanas.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val w = apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused }
+        val pkg = runCatching { w?.root?.packageName?.toString() }.getOrNull()
+            ?: runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            ?: return null
+        return if (pkg != packageName && ignorable(pkg)) null else pkg
     }
 
     /** El teclado y la barra del sistema no cuentan como «la app de delante». */
@@ -169,12 +180,13 @@ class ServicioBloqueo : AccessibilityService() {
     /** Cada pocos segundos: confirma qué app está delante de verdad, cierra pases vencidos y revisa horarios. */
     private fun revisarTiempo() {
         Motor.revisar(this)
-        rootInActiveWindow?.packageName?.toString()?.let { delante ->
-            if (delante != packageName && !ignorable(delante) && delante != paquete) {
+        appDelante()?.let { delante ->
+            if (delante != paquete) {
                 paquete = delante
                 dominio = ""
             }
         }
+        if (paquete in NAVEGADORES) leerDominio(paquete)?.let { dominio = it }
         val t = Motor.ahora()
         val vencidos = Almacen.actual.pases.filter { it.hasta <= t }
         for (p in vencidos) {
