@@ -41,6 +41,10 @@ data class Evento(
 data class Ajustes(
     val estilo: String = "sereno",
     val modoColor: String = "auto",
+    /** Tono de Sobrio (12 tonos de diseno-apps). */
+    val tono: String = Sobrio.TONO_POR_DEFECTO,
+    /** Movimiento: sistema, completo, suave o apagado. */
+    val movimiento: String = "sistema",
     val espera: Int = 60,
     val minutosPase: Int = 5,
     /** Sincronización con el PC por ntfy (mensajes cifrados). */
@@ -172,6 +176,7 @@ object Almacen {
         }))
         put("ajustes", JSONObject()
             .put("estilo", e.ajustes.estilo).put("modoColor", e.ajustes.modoColor)
+            .put("tono", e.ajustes.tono).put("movimiento", e.ajustes.movimiento)
             .put("espera", e.ajustes.espera).put("minutosPase", e.ajustes.minutosPase)
             .put("sincro", e.ajustes.sincro).put("servidor", e.ajustes.servidor)
             .put("tema", e.ajustes.tema).put("clave", e.ajustes.clave))
@@ -207,6 +212,8 @@ object Almacen {
         val ajustes = if (a == null) Ajustes() else Ajustes(
             estilo = a.optString("estilo", "sereno"),
             modoColor = a.optString("modoColor", "auto"),
+            tono = a.optString("tono", Sobrio.TONO_POR_DEFECTO),
+            movimiento = a.optString("movimiento", "sistema"),
             espera = a.optInt("espera", 60),
             minutosPase = a.optInt("minutosPase", 5),
             sincro = a.optBoolean("sincro", false),

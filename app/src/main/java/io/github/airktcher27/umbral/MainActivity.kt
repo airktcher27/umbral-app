@@ -9,6 +9,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -100,52 +110,89 @@ fun App(e: Estado, servicioOk: Boolean) {
     BackHandler(enabled = freno != null) { freno = null }
     BackHandler(enabled = freno == null && editando != null) { editando = null }
 
+    val m = mov()
     Box(Modifier.fillMaxSize().background(l.p.bg)) {
-        val id = editando
-        if (id != null) {
-            EditarModo(e, id) { editando = null }
-        } else {
-            Scaffold(
-                containerColor = l.p.bg,
-                contentWindowInsets = WindowInsets(0),
-                bottomBar = {
-                    NavigationBar(containerColor = l.p.surface) {
-                        PESTANAS.forEachIndexed { i, p ->
-                            NavigationBarItem(
-                                selected = pestana == i,
-                                onClick = { pestana = i },
-                                icon = { Icon(p.icono, contentDescription = null) },
-                                label = { Text(p.nombre) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = l.p.onAccent, indicatorColor = l.p.accent,
-                                    selectedTextColor = l.p.ink, unselectedIconColor = l.p.muted, unselectedTextColor = l.p.muted,
-                                ),
-                            )
-                        }
-                    }
-                },
-            ) { pad ->
-                Box(Modifier.padding(pad)) {
-                    when (pestana) {
-                        0 -> PantallaHoy(e, ahora, servicioOk) { freno = it }
-                        1 -> PantallaModos(e, ahora) { modoId ->
-                            val a = Motor.activo(e, ahora)
-                            if (a != null && a.modo.bloquea && a.modo.id == modoId) {
-                                freno = PedidoFreno(
-                                    titulo = "¿Editar ${a.modo.nombre} mientras está activo?",
-                                    texto = "Cambiar lo que bloquea un modo activo también es una salida. Espera un momento.",
-                                    confirmar = "Editar",
-                                ) { freno = null; editando = modoId }
-                            } else {
-                                editando = modoId
+        AnimatedContent(targetState = editando, transitionSpec = { fundido(m) }, label = "editar") { id ->
+            if (id != null) {
+                EditarModo(e, id) { editando = null }
+            } else {
+                Scaffold(
+                    containerColor = l.p.bg,
+                    contentWindowInsets = WindowInsets(0),
+                    bottomBar = {
+                        NavigationBar(containerColor = l.p.surface) {
+                            PESTANAS.forEachIndexed { i, p ->
+                                NavigationBarItem(
+                                    selected = pestana == i,
+                                    onClick = { pestana = i },
+                                    icon = { Icon(p.icono, contentDescription = null) },
+                                    label = { Text(p.nombre) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = l.p.onAccent, indicatorColor = l.p.accent,
+                                        selectedTextColor = l.p.ink, unselectedIconColor = l.p.muted, unselectedTextColor = l.p.muted,
+                                    ),
+                                )
                             }
                         }
-                        2 -> PantallaRegistro(e, ahora)
-                        else -> PantallaAjustes(e, ahora, servicioOk)
+                    },
+                ) { pad ->
+                    Box(Modifier.padding(pad)) {
+                        AnimatedContent(
+                            targetState = pestana,
+                            transitionSpec = { pasoPestana(m, initialState, targetState) },
+                            label = "pestana",
+                        ) { pg ->
+                            when (pg) {
+                                0 -> PantallaHoy(e, ahora, servicioOk) { freno = it }
+                                1 -> PantallaModos(e, ahora) { modoId ->
+                                    val a = Motor.activo(e, ahora)
+                                    if (a != null && a.modo.bloquea && a.modo.id == modoId) {
+                                        freno = PedidoFreno(
+                                            titulo = "¿Editar ${a.modo.nombre} mientras está activo?",
+                                            texto = "Cambiar lo que bloquea un modo activo también es una salida. Espera un momento.",
+                                            confirmar = "Editar",
+                                        ) { freno = null; editando = modoId }
+                                    } else {
+                                        editando = modoId
+                                    }
+                                }
+                                2 -> PantallaRegistro(e, ahora)
+                                else -> PantallaAjustes(e, ahora, servicioOk)
+                            }
+                        }
                     }
                 }
             }
         }
-        freno?.let { f -> Freno(f.copy(accion = { freno = null; f.accion() }), e.ajustes.espera) { freno = null } }
+        // El freno aparece con un fundido y se va al instante (sus botones no quedan vivos mientras se va)
+        AnimatedVisibility(
+            visible = freno != null,
+            enter = if (m.nivel == NivelMov.APAGADO) EnterTransition.None else fadeIn(tween(m.ms(160, 110))),
+            exit = ExitTransition.None,
+            label = "freno",
+        ) {
+            freno?.let { f -> Freno(f.copy(accion = { freno = null; f.accion() }), e.ajustes.espera) { freno = null } }
+        }
     }
+}
+
+/** Entrar y salir de Editar modo: fundido (Completo y Suave) o nada (Apagado). */
+private fun fundido(m: Mov): ContentTransform {
+    val d = m.ms(180, 120)
+    if (d == 0) return EnterTransition.None togetherWith ExitTransition.None
+    return fadeIn(tween(d)) togetherWith fadeOut(tween(d * 2 / 3))
+}
+
+/** Cambio de pestaña: en Completo además entra un poco desde el lado hacia el que vas. */
+private fun pasoPestana(m: Mov, desde: Int, hacia: Int): ContentTransform {
+    val d = m.ms(180, 120)
+    if (d == 0) return EnterTransition.None togetherWith ExitTransition.None
+    val sale = fadeOut(tween(d * 2 / 3))
+    val entra = if (m.nivel == NivelMov.COMPLETO) {
+        val dir = if (hacia >= desde) 1 else -1
+        fadeIn(tween(d)) + slideInHorizontally(tween(d)) { ancho -> dir * ancho / 24 }
+    } else {
+        fadeIn(tween(d))
+    }
+    return entra togetherWith sale
 }

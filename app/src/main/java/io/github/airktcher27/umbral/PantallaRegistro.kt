@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -128,7 +130,7 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                 val modoEf = Apariencia.modoEfectivo(e.ajustes, oscuroSistema)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Apariencia.ESTILOS.forEach { (id, nombre) ->
-                        val pal = Apariencia.paleta(id, modoEf)
+                        val pal = Apariencia.paleta(id, modoEf, e.ajustes.tono)
                         val sel = e.ajustes.estilo == id
                         Surface(
                             onClick = { cambiarAspecto { it.copy(estilo = id) } },
@@ -155,6 +157,41 @@ fun PantallaAjustes(e: Estado, ahora: Long, servicioOk: Boolean) {
                         Pildora(nombre, e.ajustes.modoColor == id, { cambiarAspecto { it.copy(modoColor = id) } })
                     }
                 }
+                if (e.ajustes.estilo == "sobrio") {
+                    Spacer(Modifier.height(14.dp))
+                    Text("Tono", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Apariencia.TONOS.forEach { (id, nombre) ->
+                            val sel = e.ajustes.tono == id
+                            Surface(
+                                onClick = { cambiarAspecto { it.copy(tono = id) } },
+                                modifier = Modifier.size(36.dp).semantics { contentDescription = "Tono $nombre" },
+                                shape = CircleShape,
+                                color = Apariencia.paleta("sobrio", modoEf, id).accent,
+                                border = BorderStroke(if (sel) 3.dp else 1.dp, if (sel) l.p.ink else l.p.line),
+                            ) {}
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        Apariencia.TONOS[e.ajustes.tono] ?: Apariencia.TONOS.getValue(Sobrio.TONO_POR_DEFECTO),
+                        style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Movimiento", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Movimiento.OPCIONES.forEach { (id, nombre) ->
+                        Pildora(nombre, e.ajustes.movimiento == id, { cambiarAspecto { it.copy(movimiento = id) } })
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Suave deja solo fundidos cortos. Apagado quita todo el movimiento de Umbral en este celular.",
+                    style = MaterialTheme.typography.bodySmall, color = l.p.muted,
+                )
             }
 
             Tarjeta {

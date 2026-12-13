@@ -240,7 +240,7 @@ object Motor {
                 )
             }
         }
-        val nueva = "${a?.modo?.id}|${a?.modo?.nombre}|${a?.hasta}|${e.ajustes.estilo}|${e.ajustes.modoColor}|${e.modos.joinToString { it.nombre }}"
+        val nueva = "${a?.modo?.id}|${a?.modo?.nombre}|${a?.hasta}|${e.ajustes.estilo}|${e.ajustes.tono}|${e.ajustes.modoColor}|${e.modos.joinToString { it.nombre }}"
         val cambioModo = nueva.substringBefore('|') != firma?.substringBefore('|')
         if (forzar || nueva != firma) {
             firma = nueva

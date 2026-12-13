@@ -39,6 +39,8 @@ def modos_iniciales() -> list[dict]:
 AJUSTES = {
     "estilo": "sereno",
     "tema": "oscuro",
+    "tono": "azul",          # solo Sobrio
+    "movimiento": "sistema",  # sistema, completo, suave o apagado
     "espera": 60,          # segundos del freno
     "minutos_pase": 5,
     "tecla_salir": "Ctrl+Alt+S",

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QStackedWidget, QSystemTrayIcon, QTimeEdit, QVBoxLayout, QWidget)
 
-from . import VERSION, capa, sincro, tema, win
+from . import VERSION, capa, movimiento, sincro, tema, win
 from .datos import Almacen
 from .motor import (DIAS, Motor, ahora, duracion, hora, inicio_dia, nuevo_id, proximo, texto_horario)
 
@@ -188,7 +188,15 @@ class Vigia(threading.Thread):
 
 # ---------------- diálogos ----------------
 
-class DialogoHorario(QDialog):
+class DialogoSuave(QDialog):
+    """Diálogo que aparece con un fundido corto (si Movimiento lo permite)."""
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        movimiento.aparecer(self)
+
+
+class DialogoHorario(DialogoSuave):
     def __init__(self, padre):
         super().__init__(padre)
         self.setWindowTitle("Nuevo horario")
@@ -227,7 +235,7 @@ class DialogoHorario(QDialog):
         return {"dias": dias, "inicio": ini, "fin": fin} if dias and ini != fin else None
 
 
-class DialogoModo(QDialog):
+class DialogoModo(DialogoSuave):
     def __init__(self, padre, modo: dict | None, puede_eliminar: bool):
         super().__init__(padre)
         self.setWindowTitle("Editar modo" if modo else "Nuevo modo")
@@ -722,13 +730,54 @@ class PaginaAjustes(Pagina):
         for k, n in tema.NOMBRES.items():
             modo.addItem(n, k)
         modo.setCurrentIndex(list(tema.NOMBRES).index(aj["tema"]) if aj["tema"] in tema.NOMBRES else 1)
-        estilo.currentIndexChanged.connect(lambda _: a.cambiar_apariencia(estilo.currentData(), None))
         modo.currentIndexChanged.connect(lambda _: a.cambiar_apariencia(None, modo.currentData()))
         g.addWidget(QLabel("Estilo"), 0, 0)
         g.addWidget(estilo, 0, 1)
         g.addWidget(QLabel("Modo"), 1, 0)
         g.addWidget(modo, 1, 1)
+
+        # Tono: solo con Sobrio
+        lbl_tono = QLabel("Tono")
+        tonos = QWidget()
+        tonos.setObjectName("tonos")
+        ft = QHBoxLayout(tonos)
+        ft.setContentsMargins(0, 2, 0, 2)
+        ft.setSpacing(6)
+        self.botones_tono = []
+        for k, n in tema.TONOS.items():
+            b = QPushButton()
+            b.setObjectName("tono")
+            b.setCheckable(True)
+            b.setToolTip(n)
+            b.setAccessibleName(f"Tono {n}")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFixedSize(26, 26)
+            b.setProperty("tono", k)
+            b.clicked.connect(lambda _=False, k=k: (self._marcar_tono(k), a.cambiar_apariencia(None, None, k)))
+            ft.addWidget(b)
+            self.botones_tono.append(b)
+        ft.addStretch()
+        self._pintar_tonos()
+        self._marcar_tono(aj.get("tono", tema.TONO_POR_DEFECTO))
+        g.addWidget(lbl_tono, 2, 0)
+        g.addWidget(tonos, 2, 1)
+
+        def ver_tono(e):
+            lbl_tono.setVisible(e == "sobrio")
+            tonos.setVisible(e == "sobrio")
+        ver_tono(aj["estilo"])
+        estilo.currentIndexChanged.connect(lambda _: (ver_tono(estilo.currentData()),
+                                                      a.cambiar_apariencia(estilo.currentData(), None)))
+
+        mov = QComboBox()
+        for k, n in movimiento.OPCIONES.items():
+            mov.addItem(n, k)
+        mov.setCurrentIndex(max(0, mov.findData(aj.get("movimiento", "sistema"))))
+        mov.currentIndexChanged.connect(lambda _: a.cambiar_movimiento(mov.currentData()))
+        g.addWidget(QLabel("Movimiento"), 3, 0)
+        g.addWidget(mov, 3, 1)
         v.addLayout(g)
+        v.addWidget(sub(movimiento.AYUDA))
         self.contenido.addWidget(f)
 
         f, v = tarjeta()
@@ -841,6 +890,21 @@ class PaginaAjustes(Pagina):
         v.addWidget(QLabel(f"Umbral {VERSION} para Windows"))
         self.contenido.addWidget(f)
 
+    def _pintar_tonos(self):
+        """Cada botón muestra el acento de su tono en el modo actual."""
+        m = self.app.alm.ajustes["tema"]
+        for b in self.botones_tono:
+            c = tema.PALETAS[tema.clave(f"sobrio:{m}:{b.property('tono')}")]
+            b.setStyleSheet(
+                f"QPushButton#tono {{ background: {c['acento']}; border: 2px solid {c['acento']}; border-radius: 13px;"
+                f" padding: 0; min-width: 0; }}"
+                f"QPushButton#tono:checked {{ border: 3px solid {tema.color(self.app.apariencia(), 'texto')}; }}"
+                f"QPushButton#tono:hover {{ border-color: {tema.color(self.app.apariencia(), 'texto')}; }}")
+
+    def _marcar_tono(self, k):
+        for b in self.botones_tono:
+            b.setChecked(b.property("tono") == k)
+
     def pintar_diag(self):
         a = self.app
         if getattr(self, "txt_sincro", None) is not None:
@@ -867,6 +931,7 @@ class Umbral(QObject):
         self.alm = Almacen()
         self.motor = Motor(self.alm)
         self.puente = Puente()
+        self.mov = movimiento.Movimiento(self.alm.ajustes.get("movimiento", "sistema"))
         self.delante = (0, 0, "", "")
         self.ultimo_modo = (self.motor.activo() or {}).get("modo", {}).get("id")
 
@@ -902,7 +967,8 @@ class Umbral(QObject):
 
     # ---------- apariencia ----------
     def apariencia(self) -> str:
-        return tema.nombre({"estilo": self.alm.ajustes["estilo"], "tema": self.alm.ajustes["tema"]})
+        aj = self.alm.ajustes
+        return tema.nombre({"estilo": aj["estilo"], "tema": aj["tema"], "tono": aj.get("tono")})
 
     def aplicar_apariencia(self):
         n = self.apariencia()
@@ -915,15 +981,28 @@ class Umbral(QObject):
         if tema.con_gatos(n):
             self.gato.setPixmap(QPixmap(tema.gato()).scaledToWidth(150, Qt.SmoothTransformation))
         self.capa.apariencia = n
+        p = self.paginas[3]
+        if getattr(p, "botones_tono", None):
+            try:
+                p._pintar_tonos()
+            except RuntimeError:  # la página se rehízo
+                pass
         self.refrescar()
 
-    def cambiar_apariencia(self, estilo, modo):
+    def cambiar_apariencia(self, estilo, modo, tono=None):
         if estilo:
             self.alm.ajustes["estilo"] = estilo
         if modo:
             self.alm.ajustes["tema"] = modo
+        if tono:
+            self.alm.ajustes["tono"] = tono
         self.alm.guardar()
-        QTimer.singleShot(0, self.aplicar_apariencia)
+        QTimer.singleShot(0, lambda: self.mov.cambiar_tema(self.win, self.aplicar_apariencia))
+
+    def cambiar_movimiento(self, valor):
+        self.alm.ajustes["movimiento"] = valor
+        self.alm.guardar()
+        self.mov.ajuste = valor
 
     def ajustar(self, clave, valor, teclas=False):
         self.alm.ajustes[clave] = valor
@@ -975,8 +1054,11 @@ class Umbral(QObject):
     def ir(self, i):
         for j, b in enumerate(self.botones):
             b.setChecked(i == j)
+        cambia = self.pila.currentIndex() != i
         self.pila.setCurrentIndex(i)
         self.paginas[i].refrescar()
+        if cambia:
+            self.mov.entrar(self.paginas[i])
 
     def refrescar(self):
         if self.win.isVisible():
@@ -988,10 +1070,13 @@ class Umbral(QObject):
         self._menu()
 
     def mostrar(self):
+        estaba = self.win.isVisible()
         self.win.show()
         self.win.raise_()
         self.win.activateWindow()
         self.ir(self.pila.currentIndex())
+        if not estaba:
+            self.mov.aparecer(self.win)
 
     def _cerrar_ventana(self):
         self.win.hide()

@@ -1,9 +1,18 @@
 package io.github.airktcher27.umbral
 
 import android.app.Activity
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,6 +42,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -40,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -74,6 +86,47 @@ val LocalLook = staticCompositionLocalOf<Look> { error("Falta UmbralTema") }
 @Composable
 fun look(): Look = LocalLook.current
 
+/**
+ * Movimiento (diseno-apps 1.0). Completo: fundidos y un leve desplazamiento; Suave: solo fundidos cortos;
+ * Apagado: nada se mueve. «Según el sistema» queda en Apagado si Android tiene quitadas las animaciones
+ * (Accesibilidad → Quitar animaciones, o la escala de animación en 0).
+ */
+enum class NivelMov { COMPLETO, SUAVE, APAGADO }
+
+data class Mov(val nivel: NivelMov) {
+    /** Duración en ms según el nivel (máximo 200). */
+    fun ms(completo: Int, suave: Int = completo * 2 / 3): Int = when (nivel) {
+        NivelMov.COMPLETO -> completo
+        NivelMov.SUAVE -> suave
+        NivelMov.APAGADO -> 0
+    }
+
+    fun <T> spec(completo: Int, suave: Int = completo * 2 / 3): AnimationSpec<T> {
+        val d = ms(completo, suave)
+        return if (d == 0) snap<T>() else tween<T>(d)
+    }
+}
+
+val LocalMov = staticCompositionLocalOf { Mov(NivelMov.COMPLETO) }
+
+@Composable
+fun mov(): Mov = LocalMov.current
+
+object Movimiento {
+    val OPCIONES = listOf("sistema" to "Según el sistema", "completo" to "Completo", "suave" to "Suave", "apagado" to "Apagado")
+
+    fun animacionesDelSistema(ctx: Context): Boolean =
+        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+            .getOrDefault(true)
+
+    fun nivel(ajuste: String, sistema: Boolean): NivelMov = when (ajuste) {
+        "completo" -> NivelMov.COMPLETO
+        "suave" -> NivelMov.SUAVE
+        "apagado" -> NivelMov.APAGADO
+        else -> if (sistema) NivelMov.COMPLETO else NivelMov.APAGADO
+    }
+}
+
 private fun c(h: Long) = Color(0xFF000000 or h)
 
 private fun p(
@@ -87,7 +140,12 @@ private fun familia(res: Int) = FontFamily(
 )
 
 object Apariencia {
-    val ESTILOS = listOf("sereno" to "Sereno", "daylight" to "Daylight", "panel" to "Panel", "gatitos" to "Gatitos", "tinta" to "Tinta")
+    val ESTILOS = listOf(
+        "sereno" to "Sereno", "daylight" to "Daylight", "panel" to "Panel", "gatitos" to "Gatitos", "tinta" to "Tinta",
+        "sobrio" to "Sobrio",
+    )
+    /** Tonos de Sobrio (id → nombre). */
+    val TONOS get() = Sobrio.nombres
     val MODOS = listOf("auto" to "Automático", "claro" to "Claro", "oscuro" to "Oscuro", "negro" to "Negro")
 
     private val FRAUNCES by lazy { familia(R.font.fraunces) }
@@ -98,15 +156,26 @@ object Apariencia {
     private val FREDOKA by lazy { familia(R.font.fredoka) }
     private val NUNITO by lazy { familia(R.font.nunito) }
     private val MONTSERRAT by lazy { familia(R.font.montserrat) }
+    private val JAKARTA by lazy { familia(R.font.plusjakartasans) }
 
     fun modoEfectivo(a: Ajustes, sistemaOscuro: Boolean) = when (a.modoColor) {
         "claro", "oscuro", "negro" -> a.modoColor
         else -> if (sistemaOscuro) "oscuro" else "claro"
     }
 
-    fun paleta(a: Ajustes, sistemaOscuro: Boolean) = paleta(a.estilo, modoEfectivo(a, sistemaOscuro))
+    fun paleta(a: Ajustes, sistemaOscuro: Boolean) = paleta(a.estilo, modoEfectivo(a, sistemaOscuro), a.tono)
 
-    fun paleta(estilo: String, modo: String): Paleta {
+    /** Sobrio: los colores de diseno-apps (SobrioColores.kt) en la forma de Paleta. */
+    private fun sobrio(modo: String, tono: String): Paleta {
+        val s = Sobrio.colores(tono, modo)
+        return Paleta(
+            s.bg, s.surface, s.surface2, s.ink, s.muted, s.line, s.accent, s.onAccent, s.accentSoft,
+            s.highlight, s.warm, s.ok, s.alert, oscuro = modo != "claro",
+        )
+    }
+
+    fun paleta(estilo: String, modo: String, tono: String = Sobrio.TONO_POR_DEFECTO): Paleta {
+        if (estilo == "sobrio") return sobrio(modo, tono)
         val (claro, oscuro, negro) = when (estilo) {
             "daylight" -> Triple(
                 p(0xf7f5f0, 0xffffff, 0xe6e8f8, 0x1d2252, 0x565b80, 0xe8e6ef, 0x1d2252, 0xffffff, 0xdadff6, 0x7c84d6, 0xf7de7e, 0x2f7349, 0xc2492f, false),
@@ -149,13 +218,17 @@ object Apariencia {
         "panel" -> Forma(SPACE, SPACE, DOT, 20.dp, 12.dp, 0.12f, tinta = false, mayus = false)
         "gatitos" -> Forma(FREDOKA, NUNITO, FREDOKA, 24.dp, 100.dp, 0.18f, tinta = true, mayus = false)
         "tinta" -> Forma(MONTSERRAT, NUNITO, MONTSERRAT, 22.dp, 100.dp, 0.2f, tinta = true, mayus = true)
+        "sobrio" -> Forma(JAKARTA, JAKARTA, JAKARTA, 28.dp, 14.dp, 0.14f, tinta = false, mayus = false)
         else -> Forma(FRAUNCES, MANROPE, FRAUNCES, 26.dp, 20.dp, 0.2f, tinta = false, mayus = false)
     }
 }
 
 @Composable
 fun UmbralTema(ajustes: Ajustes, content: @Composable () -> Unit) {
-    val p = Apariencia.paleta(ajustes, isSystemInDarkTheme())
+    val ctx = LocalContext.current
+    val m = Mov(Movimiento.nivel(ajustes.movimiento, Movimiento.animacionesDelSistema(ctx)))
+    // Al cambiar de estilo, tono o modo, los colores pasan de uno a otro (nunca bloquea)
+    val p = animarPaleta(Apariencia.paleta(ajustes, isSystemInDarkTheme()), m)
     val f = Apariencia.forma(ajustes.estilo)
     val esquema = if (p.oscuro) darkColorScheme(
         primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,
@@ -208,10 +281,29 @@ fun UmbralTema(ajustes: Ajustes, content: @Composable () -> Unit) {
     }
 
     MaterialTheme(colorScheme = esquema, typography = tipos, shapes = formas) {
-        CompositionLocalProvider(LocalLook provides Look(p, f), LocalContentColor provides p.ink) {
+        CompositionLocalProvider(LocalLook provides Look(p, f), LocalMov provides m, LocalContentColor provides p.ink) {
             content()
         }
     }
+}
+
+@Composable
+private fun animarPaleta(d: Paleta, m: Mov): Paleta {
+    val s = m.spec<Color>(200, 140)
+    val bg by animateColorAsState(d.bg, s, label = "bg")
+    val surface by animateColorAsState(d.surface, s, label = "surface")
+    val surface2 by animateColorAsState(d.surface2, s, label = "surface2")
+    val ink by animateColorAsState(d.ink, s, label = "ink")
+    val muted by animateColorAsState(d.muted, s, label = "muted")
+    val line by animateColorAsState(d.line, s, label = "line")
+    val accent by animateColorAsState(d.accent, s, label = "accent")
+    val onAccent by animateColorAsState(d.onAccent, s, label = "onAccent")
+    val accentSoft by animateColorAsState(d.accentSoft, s, label = "accentSoft")
+    val highlight by animateColorAsState(d.highlight, s, label = "highlight")
+    val warm by animateColorAsState(d.warm, s, label = "warm")
+    val ok by animateColorAsState(d.ok, s, label = "ok")
+    val alert by animateColorAsState(d.alert, s, label = "alert")
+    return Paleta(bg, surface, surface2, ink, muted, line, accent, onAccent, accentSoft, highlight, warm, ok, alert, d.oscuro)
 }
 
 // ---------------- Componentes ----------------
@@ -233,7 +325,18 @@ fun Tarjeta(
     val forma = RoundedCornerShape(look().f.radioTarjeta)
     val b = borde()
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = forma, color = color, contentColor = contenido, border = b) {
+        // Completo: la tarjeta se hunde un poco al presionarla
+        val fuente = remember { MutableInteractionSource() }
+        val apretada by fuente.collectIsPressedAsState()
+        val m = mov()
+        val escala by animateFloatAsState(
+            if (apretada && m.nivel == NivelMov.COMPLETO) 0.98f else 1f, m.spec(120), label = "presiona",
+        )
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth().graphicsLayer { scaleX = escala; scaleY = escala },
+            shape = forma, color = color, contentColor = contenido, border = b, interactionSource = fuente,
+        ) {
             Column(Modifier.padding(20.dp), content = content)
         }
     } else {

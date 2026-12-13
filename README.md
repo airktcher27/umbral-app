@@ -21,13 +21,16 @@ Modos que vienen de fábrica, con los mismos ids en los dos equipos:
 - **«Solo 5 minutos»**: un pase con freno que queda en el registro, con si volviste a tiempo o Umbral tuvo que cerrarlo.
 - **Registro** de los últimos 7 días: tiempo en cada modo, intentos bloqueados, pases y salidas antes de tiempo.
 - **Widget**, **mosaico de ajustes rápidos** y aviso fijo con botón Salir.
-- Los cinco estilos del sistema de diseño (Sereno, Daylight, Panel, Gatitos y Tinta) en claro, oscuro y Negro.
+- Los seis estilos del sistema de diseño (Sereno, Daylight, Panel, Gatitos, Tinta y Sobrio) en claro, oscuro y Negro. Sobrio tiene 12 tonos (Ajustes → Tono).
+- **Movimiento** (desde la 0.5.0): Ajustes → Movimiento: Según el sistema, Completo, Suave o Apagado. Completo: los colores pasan de uno a otro al cambiar de estilo, las pestañas entran con un fundido y un leve desplazamiento, las tarjetas se hunden un poco al tocarlas. Suave: solo fundidos cortos. Apagado: nada se mueve. «Según el sistema» se apaga si Android tiene quitadas las animaciones.
 
 Todo se queda en el celular. Solo usa internet si activas la sincronización con el PC.
 
 ## Windows (`windows/`)
 
-Programa de bandeja en PySide6, con los mismos cinco estilos.
+Programa de bandeja en PySide6, con los mismos seis estilos (Sobrio con sus 12 tonos y barra lateral oscura).
+
+- **Movimiento** (desde la 0.5.0): Ajustes → Movimiento, con las mismas cuatro opciones. Fundidos de 200 ms o menos al cambiar de página, al abrir la ventana y los diálogos, y al cambiar de estilo o tono. Nada espera a que terminen. La pantalla de bloqueo no lleva fundido: tapa al instante. «Según el sistema» se apaga si Windows tiene apagados los efectos de animación.
 
 - **Teclas globales**: Ctrl+Alt+E (Estudio), Ctrl+Alt+C (Concentración), Ctrl+Alt+J (Juego), Ctrl+Alt+S (salir). Se cambian en Modos y Ajustes.
 - **Bloqueo de programas y juegos**: minimiza el programa y lo tapa con la pantalla de bloqueo. «Bloquear juegos» reconoce Steam, Epic, Riot, Battle.net, EA, Ubisoft, GOG y Xbox, y todo lo que esté en sus carpetas de juegos.
@@ -50,4 +53,4 @@ La llave de firma está en los secretos del repo (`UMBRAL_KEYSTORE`, `UMBRAL_KS_
 
 ## Licencias
 
-Fuentes bajo SIL Open Font License (ver `licencias/`). El gato es una ilustración de una colección de uso libre.
+Fuentes bajo SIL Open Font License (ver `licencias/`; Plus Jakarta Sans para Sobrio). La paleta Sobrio viene de `diseno-apps` 1.0.0 (`windows/umbral/sobrio_qt.py` y `SobrioColores.kt`, copias sin editar). El gato es una ilustración de una colección de uso libre.

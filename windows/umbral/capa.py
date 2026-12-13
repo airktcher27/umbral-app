@@ -4,7 +4,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import tema
+from . import movimiento, tema
 
 
 class Anillo(QWidget):
@@ -65,7 +65,7 @@ class Freno(QWidget):
         self.anillo.color = tema.color(apariencia, "acento")
         self.anillo.pista = tema.color(apariencia, "superficie2")
         self.anillo.letra = tema.color(apariencia, "texto")
-        self.anillo.fuente = tema.FORMA[apariencia.split(":")[0]]["titulos"].split(",")[0].strip('" ')
+        self.anillo.fuente = tema.FORMA[tema.estilo(apariencia)]["titulos"].split(",")[0].strip('" ')
         self.texto = QLabel(texto)
         self.texto.setObjectName("sub")
         self.texto.setAlignment(Qt.AlignCenter)
@@ -129,6 +129,10 @@ class DialogoFreno(QDialog):
         lay.addWidget(self.freno)
         self.freno.confirmado.connect(self.accept)
         self.freno.cancelado.connect(self.reject)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        movimiento.aparecer(self)
 
     def changeEvent(self, e):
         # Si te vas a otra ventana, la espera vuelve a empezar (igual que en el celular)
@@ -257,11 +261,6 @@ class Capa(QWidget):
         self.hide()
 
 
-def _clave(apariencia: str) -> str:
-    e, _, m = apariencia.partition(":")
-    return f"{e if e in tema.ESTILOS else 'sereno'}:{m if m in tema.NOMBRES else 'oscuro'}"
-
-
 EXTRA_QSS = """
 #capa {{ background: {fondo}; }}
 #tituloGrande {{ font-family: {titulos}; font-weight: {peso_titulos}; font-size: 40pt; }}
@@ -280,5 +279,4 @@ QPushButton#peligro {{ color: {error}; border: 1.5px solid {error}; background: 
 
 
 def extra(apariencia: str) -> str:
-    c = _clave(apariencia)
-    return EXTRA_QSS.format(**tema.PALETAS[c], **tema.FORMA[c.split(":")[0]])
+    return EXTRA_QSS.format(**tema.PALETAS[tema.clave(apariencia)], **tema.FORMA[tema.estilo(apariencia)])

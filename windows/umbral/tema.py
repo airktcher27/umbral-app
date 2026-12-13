@@ -1,12 +1,19 @@
-"""Apariencia: los estilos del sistema de diseño de tus apps (Sereno, Daylight, Panel, Gatitos y Tinta), cada uno en
-modo Claro, Oscuro o Negro (OLED). Los colores son los mismos de temas.css en las apps web.
+"""Apariencia: los estilos del sistema de diseño de tus apps (Sereno, Daylight, Panel, Gatitos, Tinta y Sobrio), cada uno
+en modo Claro, Oscuro o Negro (OLED). Los colores son los mismos de temas.css en las apps web. Sobrio además tiene
+12 tonos (sus colores vienen de sobrio_qt.py, copiado de diseno-apps).
 
-Un "nombre" de apariencia es "estilo:modo" (p. ej. "sereno:oscuro"); `nombre(cfg)` lo arma desde los ajustes.
+Un "nombre" de apariencia es "estilo:modo" (p. ej. "sereno:oscuro") o, en Sobrio, "sobrio:modo:tono"
+(p. ej. "sobrio:oscuro:lila"); `nombre(cfg)` lo arma desde los ajustes.
 Las fuentes van en umbral/fuentes/ (licencia OFL) y se cargan con `cargar_fuentes()`.
 """
 from pathlib import Path
 
-ESTILOS = {"sereno": "Sereno", "daylight": "Daylight", "panel": "Panel", "gatitos": "Gatitos", "tinta": "Tinta"}
+from . import sobrio_qt
+
+ESTILOS = {"sereno": "Sereno", "daylight": "Daylight", "panel": "Panel", "gatitos": "Gatitos", "tinta": "Tinta",
+           "sobrio": "Sobrio"}
+TONOS = {k: v["nombre"] for k, v in sobrio_qt.TONOS.items()}  # tonos de Sobrio
+TONO_POR_DEFECTO = sobrio_qt.TONO_POR_DEFECTO
 # Estilos con contorno grueso, barra de gotas de tinta y un gato en la barra lateral
 CON_GATOS = ("gatitos", "tinta")
 NOMBRES = {"claro": "Claro", "oscuro": "Oscuro", "negro": "Negro (OLED)"}  # modos
@@ -64,7 +71,19 @@ FORMA = {
     "tinta": {"cuerpo": '"Nunito", "Segoe UI Variable", "Segoe UI", sans-serif',
               "titulos": '"Montserrat", "Segoe UI Variable", "Segoe UI", sans-serif', "peso_titulos": 800,
               "radio": 22, "radio_control": 18},
+    "sobrio": {"cuerpo": '"Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", sans-serif',
+               "titulos": '"Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", sans-serif', "peso_titulos": 700,
+               "radio": sobrio_qt.RADIO_TARJETA, "radio_control": sobrio_qt.RADIO_CONTROL},
 }
+
+
+def _paleta_sobrio(modo: str, tono: str) -> dict:
+    c = sobrio_qt.paleta(tono, modo)
+    return {"fondo": c["bg"], "superficie": c["surface"], "superficie2": c["surface_2"], "borde": c["line"],
+            "texto": c["ink"], "sec": c["muted"], "acento": c["accent"], "acento_txt": c["on_accent"],
+            "sel": c["accent_soft"], "ok": c["ok"], "error": c["alert"],
+            # solo Sobrio: barra lateral oscura y tarjetas
+            "rail": c["rail"], "on_rail": c["on_rail"]}
 
 
 def _paleta(estilo: str, modo: str) -> dict:
@@ -76,21 +95,36 @@ def _paleta(estilo: str, modo: str) -> dict:
     return dict(zip(_CLAVES, b.get(modo, b["oscuro"])))
 
 
-PALETAS = {f"{e}:{m}": _paleta(e, m) for e in ESTILOS for m in NOMBRES}
+PALETAS = {f"{e}:{m}": _paleta(e, m) for e in ESTILOS if e != "sobrio" for m in NOMBRES}
+PALETAS.update({f"sobrio:{m}:{t}": _paleta_sobrio(m, t) for m in NOMBRES for t in TONOS})
 
 
 def nombre(cfg) -> str:
-    """Clave de apariencia a partir de los ajustes (estilo y modo)."""
+    """Clave de apariencia a partir de los ajustes (estilo, modo y, en Sobrio, tono)."""
     e = cfg["estilo"] if cfg["estilo"] in ESTILOS else "sereno"
     m = cfg["tema"] if cfg["tema"] in NOMBRES else "oscuro"
+    if e == "sobrio":
+        t = cfg.get("tono") if cfg.get("tono") in TONOS else TONO_POR_DEFECTO
+        return f"sobrio:{m}:{t}"
     return f"{e}:{m}"
 
 
 def _partes(n: str):
-    e, _, m = (n or "").partition(":")
+    e, _, resto = (n or "").partition(":")
+    m, _, t = resto.partition(":")
     if e not in ESTILOS:  # nombres viejos ("claro", "oscuro", "negro")
         e, m = "sereno", e
-    return e, (m if m in NOMBRES else "oscuro")
+    return e, (m if m in NOMBRES else "oscuro"), (t if t in TONOS else TONO_POR_DEFECTO)
+
+
+def clave(n: str) -> str:
+    """Nombre de apariencia normalizado: la clave de PALETAS."""
+    e, m, t = _partes(n)
+    return f"sobrio:{m}:{t}" if e == "sobrio" else f"{e}:{m}"
+
+
+def estilo(n: str) -> str:
+    return _partes(n)[0]
 
 
 def cargar_fuentes() -> None:
@@ -179,6 +213,20 @@ QDialog {{ background: {fondo}; }}
 
 
 # Capa extra de Gatitos y Tinta: contornos gruesos, botones en píldora y barra lateral oscura
+# Capa extra de Sobrio: barra lateral oscura (rail) y tarjetas sin borde
+QSS_SOBRIO = """
+#barra {{ background: {rail}; border-right: none; }}
+#barra QPushButton {{ color: {on_rail}; }}
+#barra QPushButton:hover {{ background: rgba(255,255,255,0.10); color: {on_rail}; }}
+#barra QPushButton:checked {{ background: {acento}; color: {acento_txt}; font-weight: 700; }}
+#marca {{ color: {on_rail}; }}
+#dispositivo {{ color: {on_rail}; }}
+#titulo {{ letter-spacing: -0.3px; }}
+#tarjeta {{ border: 1px solid {borde}; }}
+QPushButton#primario {{ font-weight: 700; }}
+"""
+
+
 QSS_GATOS = """
 #barra {{ background: {barra}; border-right: 2px solid {borde}; }}
 #barra QPushButton {{ color: {barra_txt}; border-radius: 16px; padding: 9px 16px; }}
@@ -203,14 +251,18 @@ def con_gatos(n: str) -> bool:
 
 
 def color_barra(n: str) -> str:
-    e, m = _partes(n)
-    return BARRA[e][m][0] if e in BARRA else PALETAS[f"{e}:{m}"]["superficie"]
+    e, m, _ = _partes(n)
+    if e == "sobrio":
+        return PALETAS[clave(n)]["rail"]
+    return BARRA[e][m][0] if e in BARRA else PALETAS[clave(n)]["superficie"]
 
 
 def hoja(n: str) -> str:
-    e, m = _partes(n)
-    p = PALETAS[f"{e}:{m}"]
+    e, m, _ = _partes(n)
+    p = PALETAS[clave(n)]
     q = QSS.format(**p, **FORMA[e])
+    if e == "sobrio":
+        q += QSS_SOBRIO.format(**p)
     if e in CON_GATOS:
         barra, barra_txt = BARRA[e][m]
         # En la barra oscura el botón activo va en durazno (Gatitos) o en blanco (Tinta)
@@ -257,6 +309,5 @@ class Gotas:
         return _Franja()
 
 
-def color(n: str, clave: str) -> str:
-    e, m = _partes(n)
-    return PALETAS[f"{e}:{m}"][clave]
+def color(n: str, que: str) -> str:
+    return PALETAS[clave(n)][que]
